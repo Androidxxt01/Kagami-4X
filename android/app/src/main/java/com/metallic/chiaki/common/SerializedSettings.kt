@@ -140,7 +140,7 @@ fun exportAndShareAllSettings(activity: Activity, scope: CoroutineScope)
 			it.type = "application/json"
 			it.putExtra(Intent.EXTRA_STREAM, uri)
 			it.clipData = ClipData.newRawUri("", uri)
-			activity.startActivity(Intent.createChooser(it, activity.getString(R.string.action_share_log)))
+			activity.startActivity(Intent.createChooser(it, activity.getString(R.string.preferences_export_settings_title)))
 		}
 	}
 }
@@ -156,73 +156,85 @@ fun importSettingsFromUri(activity: Activity, uri: Uri, scope: CoroutineScope)
 			.show()
 	}
 
-	try
-	{
-		val inputStream = activity.contentResolver.openInputStream(uri) ?: throw IOException()
-		val buffer = inputStream.source().buffer()
-		val reader = JsonReader.of(buffer)
-		val adapter = moshi().serializedSettingsAdapter()
-
-		var format: String? = null
-		var version: Int? = null
-		var settingsValue: Any? = null
-
-		reader.beginObject()
-		while(reader.hasNext())
+	scope.launch {
+		try
 		{
-			when(reader.nextName())
-			{
-				KEY_FORMAT -> format = reader.nextString()
-				KEY_VERSION -> version = reader.nextInt()
-				KEY_SETTINGS -> settingsValue = reader.readJsonValue()
+			val settings = withContext(Dispatchers.IO) {
+				val inputStream = activity.contentResolver.openInputStream(uri) ?: throw IOException()
+				inputStream.use { stream ->
+					val buffer = stream.source().buffer()
+					val reader = JsonReader.of(buffer)
+					val adapter = moshi().serializedSettingsAdapter()
+
+					var format: String? = null
+					var version: Int? = null
+					var settingsValue: Any? = null
+
+					reader.beginObject()
+					while(reader.hasNext())
+					{
+						when(reader.nextName())
+						{
+							KEY_FORMAT -> format = reader.nextString()
+							KEY_VERSION -> version = reader.nextInt()
+							KEY_SETTINGS -> settingsValue = reader.readJsonValue()
+							else -> reader.skipValue()
+						}
+					}
+					reader.endObject()
+
+					if(format == null || version == null || settingsValue == null)
+						throw IOException("Missing format, version or settings from JSON")
+					if(format != FORMAT)
+						throw IOException("Value of format is invalid")
+					if(version != VERSION) // Add migrations here when necessary
+						throw IOException("Value of version is invalid")
+
+					adapter.fromJsonValue(settingsValue) ?: throw JsonDataException("Failed to parse Settings JSON")
+				}
 			}
+			Log.i("SerializedSettings", "would import: $settings")
+
+			if(activity.isFinishing || activity.isDestroyed)
+				return@launch
+
+			MaterialAlertDialogBuilder(activity)
+				.setMessage(activity.getString(R.string.alert_message_import,
+					settings.registeredHosts.let {
+						if(it.isEmpty())
+							"-"
+						else
+							it.joinToString(separator = "") { host -> "\n - ${host.serverNickname ?: "?"} / ${host.serverMac}" }
+					},
+					settings.manualHosts.let {
+						if(it.isEmpty())
+							"-"
+						else
+							it.joinToString(separator = "") { host -> "\n - ${host.host} / ${host.serverMac ?: "unregistered"}" }
+					}
+				))
+				.setTitle(R.string.alert_title_import)
+				.setNegativeButton(R.string.action_import_cancel) { _, _ ->  }
+				.setPositiveButton(R.string.action_import_import) { _, _ ->
+					scope.launch(Dispatchers.IO) {
+						getDatabase(activity).importDao().import(settings)
+					}
+				}
+				.create()
+				.show()
 		}
-		reader.endObject()
-
-		if(format == null || version == null || settingsValue == null)
-			throw IOException("Missing format, version or settings from JSON")
-		if(format != FORMAT)
-			throw IOException("Value of format is invalid")
-		if(version != VERSION) // Add migrations here when necessary
-			throw IOException("Value of version is invalid")
-
-		val settings = adapter.fromJsonValue(settingsValue) ?: throw JsonDataException("Failed to parse Settings JSON")
-		Log.i("SerializedSettings", "would import: $settings")
-
-		MaterialAlertDialogBuilder(activity)
-			.setMessage(activity.getString(R.string.alert_message_import,
-				settings.registeredHosts.let {
-					if(it.isEmpty())
-						"-"
-					else
-						it.joinToString(separator = "") { host -> "\n - ${host.serverNickname ?: "?"} / ${host.serverMac}" }
-				},
-				settings.manualHosts.let {
-					if(it.isEmpty())
-						"-"
-					else
-						it.joinToString(separator = "") { host -> "\n - ${host.host} / ${host.serverMac ?: "unregistered"}" }
-				}
-			))
-			.setTitle(R.string.alert_title_import)
-			.setNegativeButton(R.string.action_import_cancel) { _, _ ->  }
-			.setPositiveButton(R.string.action_import_import) { _, _ ->
-				scope.launch(Dispatchers.IO) {
-					getDatabase(activity).importDao().import(settings)
-				}
-			}
-			.create()
-			.show()
-	}
-	catch(e: IOException)
-	{
-		e.printStackTrace()
-		loadFail(e.message ?: "")
-	}
-	catch(e: JsonDataException)
-	{
-		e.printStackTrace()
-		loadFail(e.message ?: "")
+		catch(e: IOException)
+		{
+			e.printStackTrace()
+			if(!activity.isFinishing && !activity.isDestroyed)
+				loadFail(e.message ?: "")
+		}
+		catch(e: JsonDataException)
+		{
+			e.printStackTrace()
+			if(!activity.isFinishing && !activity.isDestroyed)
+				loadFail(e.message ?: "")
+		}
 	}
 }
 

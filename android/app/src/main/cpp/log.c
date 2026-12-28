@@ -27,7 +27,7 @@ void log_cb_android(ChiakiLogLevel level, const char *msg, void *user)
 			prio = ANDROID_LOG_INFO;
 			break;
 		case CHIAKI_LOG_WARNING:
-			prio = ANDROID_LOG_ERROR;
+			prio = ANDROID_LOG_WARN;
 			break;
 		case CHIAKI_LOG_ERROR:
 			prio = ANDROID_LOG_ERROR;
@@ -108,11 +108,15 @@ static void android_chiaki_log_cb(ChiakiLogLevel level, const char *msg, void *u
 	log_cb_android(level, msg, NULL);
 
 	AndroidChiakiJNILog *log = user;
-	JNIEnv *env = attach_thread_jni();
+	bool attached = false;
+	JNIEnv *env = attach_thread_jni(&attached);
 	if(!env)
 		return;
-	E->CallVoidMethod(env, log->java_log, log->java_log_meth, (jint)level, jnistr_from_ascii(env, msg));
-	(*global_vm)->DetachCurrentThread(global_vm);
+	jobject msg_str = jnistr_from_ascii(env, msg);
+	E->CallVoidMethod(env, log->java_log, log->java_log_meth, (jint)level, msg_str);
+	if(msg_str)
+		E->DeleteLocalRef(env, msg_str);
+	detach_thread_jni(attached);
 }
 
 void android_chiaki_jni_log_init(AndroidChiakiJNILog *log, JNIEnv *env, jobject java_log)

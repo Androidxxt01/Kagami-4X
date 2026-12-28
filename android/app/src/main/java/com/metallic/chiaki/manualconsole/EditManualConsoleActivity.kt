@@ -89,7 +89,8 @@ class EditManualConsoleActivity: AppCompatActivity(), RevealActivity
 		}
 
 		binding.saveButton.isEnabled = false
-		viewModel.saveHost(host)
-		finish()
+		viewModel.saveHost(host) {
+			finish()
+		}
 	}
 }

@@ -41,6 +41,12 @@ class TouchpadOnlyFragment : TouchControlsFragment()
 		view?.let { updateControlsVisibility(it) }
 	}
 
+	override fun onDestroyView()
+	{
+		super.onDestroyView()
+		_binding = null
+	}
+
 	private fun buttonStateChanged(buttonMask: UInt) = { pressed: Boolean ->
 		ownControllerState = ownControllerState.copy().apply {
 			buttons =

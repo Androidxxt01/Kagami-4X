@@ -4,7 +4,7 @@ package com.metallic.chiaki.stream
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
-import android.app.AlertDialog
+import androidx.appcompat.app.AlertDialog
 import android.graphics.Matrix
 import android.os.*
 import android.view.*
@@ -27,6 +27,7 @@ import com.metallic.chiaki.common.ext.viewModelFactory
 import com.metallic.chiaki.databinding.ActivityStreamBinding
 import com.metallic.chiaki.lib.ConnectInfo
 import com.metallic.chiaki.lib.ConnectVideoProfile
+import com.metallic.chiaki.lib.ControllerState
 import com.metallic.chiaki.session.*
 import com.metallic.chiaki.touchcontrols.DefaultTouchControlsFragment
 import com.metallic.chiaki.touchcontrols.TouchControlsFragment
@@ -55,6 +56,7 @@ class StreamActivity : AppCompatActivity()
 
 	private val uiVisibilityHandler = Handler(Looper.getMainLooper())
 	private var specialControlsVisibilityOverride: Boolean? = null
+	private var vibrator: Vibrator? = null
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
@@ -97,6 +99,7 @@ class StreamActivity : AppCompatActivity()
 		})
 		binding.onScreenControlsSwitch.setOnCheckedChangeListener { _, isChecked ->
 			viewModel.setOnScreenControlsEnabled(isChecked)
+			applySpecialControlsVisibilityMode()
 			showOverlay()
 		}
 
@@ -108,13 +111,17 @@ class StreamActivity : AppCompatActivity()
 		})
 		binding.touchpadOnlySwitch.setOnCheckedChangeListener { _, isChecked ->
 			viewModel.setTouchpadOnlyEnabled(isChecked)
+			applySpecialControlsVisibilityMode()
 			showOverlay()
 		}
+		viewModel.input.inputDevicesChangedCallback = {
+			applySpecialControlsVisibilityMode()
+		}
 		viewModel.input.toggleOnScreenControlsCallback = {
-			val currentlyVisible = specialControlsVisibilityOverride ?: (viewModel.preferences.onScreenControlsGamepadMode != "hide")
-			specialControlsVisibilityOverride = !currentlyVisible
+			val enabled = !(viewModel.onScreenControlsEnabled.value ?: false)
+			specialControlsVisibilityOverride = if(enabled) true else null
 			viewModel.setTouchpadOnlyEnabled(false)
-			viewModel.setOnScreenControlsEnabled(!(viewModel.onScreenControlsEnabled.value ?: false))
+			viewModel.setOnScreenControlsEnabled(enabled)
 			applySpecialControlsVisibilityMode()
 			showOverlay()
 		}
@@ -144,30 +151,42 @@ class StreamActivity : AppCompatActivity()
 
 		if(Preferences(this).rumbleEnabled)
 		{
-			val vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
+			@Suppress("DEPRECATION")
+			val v = getSystemService(VIBRATOR_SERVICE) as? Vibrator
+			vibrator = v
 			viewModel.session.rumbleState.observe(this, Observer {
 				val amplitude = min(255, (it.left.toInt() + it.right.toInt()) / 2)
-				vibrator.cancel()
-				if(amplitude == 0)
+				v?.cancel()
+				if(amplitude == 0 || v == null)
 					return@Observer
 				if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-					vibrator.vibrate(VibrationEffect.createOneShot(1000, amplitude))
+					v.vibrate(VibrationEffect.createOneShot(1000, amplitude))
 				else
-					vibrator.vibrate(1000)
+					@Suppress("DEPRECATION")
+					v.vibrate(1000)
 			})
 		}
 	}
 
-	private var controlsJob: Job? = null
+	private val controlsJobs = mutableMapOf<Int, Job>()
+	private var defaultControlsState = ControllerState()
+	private var touchpadOnlyState = ControllerState()
 
 	override fun onAttachFragment(fragment: Fragment)
 	{
 		super.onAttachFragment(fragment)
 		if(fragment is TouchControlsFragment)
 		{
-			controlsJob?.cancel()
-			controlsJob = fragment.controllerState
-				.onEach { viewModel.input.touchControllerState = it }
+			val fragmentKey = fragment.id
+			controlsJobs.remove(fragmentKey)?.cancel()
+			controlsJobs[fragmentKey] = fragment.controllerState
+				.onEach { state ->
+					if(fragment is TouchpadOnlyFragment)
+						touchpadOnlyState = state
+					else
+						defaultControlsState = state
+					viewModel.input.touchControllerState = defaultControlsState or touchpadOnlyState
+				}
 				.launchIn(lifecycleScope)
 			fragment.onScreenControlsEnabled = viewModel.onScreenControlsEnabled
 			val mode = effectiveGamepadDisplayMode()
@@ -180,9 +199,14 @@ class StreamActivity : AppCompatActivity()
 	private fun applySpecialControlsVisibilityMode()
 	{
 		val mode = effectiveGamepadDisplayMode()
-		(supportFragmentManager.findFragmentById(R.id.controlsFragment) as? TouchControlsFragment)?.gamepadDisplayMode =
-			if(viewModel.touchpadOnlyEnabled.value == true) "hide" else mode
-		(supportFragmentManager.findFragmentById(R.id.touchpadOnlyFragment) as? TouchControlsFragment)?.gamepadDisplayMode = mode
+		(supportFragmentManager.findFragmentById(R.id.controlsFragment) as? TouchControlsFragment)?.let {
+			it.gamepadDisplayMode = if(viewModel.touchpadOnlyEnabled.value == true) "hide" else mode
+			it.refreshControlsVisibility()
+		}
+		(supportFragmentManager.findFragmentById(R.id.touchpadOnlyFragment) as? TouchControlsFragment)?.let {
+			it.gamepadDisplayMode = mode
+			it.refreshControlsVisibility()
+		}
 	}
 
 	private fun effectiveGamepadDisplayMode(): String = when(specialControlsVisibilityOverride)
@@ -196,19 +220,29 @@ class StreamActivity : AppCompatActivity()
 	{
 		super.onResume()
 		hideSystemUI()
+		applySpecialControlsVisibilityMode()
 		viewModel.session.resume()
 	}
 
 	override fun onPause()
 	{
 		super.onPause()
+		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
+		vibrator?.cancel()
 		viewModel.session.pause()
 	}
 
 	override fun onDestroy()
 	{
 		super.onDestroy()
-		controlsJob?.cancel()
+		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
+		vibrator?.cancel()
+		dialog?.dismiss()
+		dialog = null
+		controlsJobs.values.forEach { it.cancel() }
+		controlsJobs.clear()
+		if(::viewModel.isInitialized)
+			viewModel.input.inputDevicesChangedCallback = null
 	}
 
 	private fun reconnect()
@@ -283,7 +317,7 @@ class StreamActivity : AppCompatActivity()
 					{
 						dialog?.dismiss()
 						val reasonStr = state.reasonString
-						val dialog = MaterialAlertDialogBuilder(this)
+						val newDialog = MaterialAlertDialogBuilder(this)
 							.setMessage(getString(R.string.alert_message_session_quit, state.reason.toString())
 									+ (if(reasonStr != null) "\n$reasonStr" else ""))
 							.setPositiveButton(R.string.action_reconnect) { _, _ ->
@@ -299,8 +333,9 @@ class StreamActivity : AppCompatActivity()
 								finish()
 							}
 							.create()
+						dialog = newDialog
 						dialogContents = StreamQuitDialog
-						dialog.show()
+						newDialog.show()
 					}
 					else
 						finish()
@@ -312,7 +347,7 @@ class StreamActivity : AppCompatActivity()
 				if(dialogContents != CreateErrorDialog)
 				{
 					dialog?.dismiss()
-					val dialog = MaterialAlertDialogBuilder(this)
+					val newDialog = MaterialAlertDialogBuilder(this)
 						.setMessage(getString(R.string.alert_message_session_create_error, state.error.errorCode.toString()))
 						.setOnDismissListener {
 							dialog = null
@@ -320,8 +355,9 @@ class StreamActivity : AppCompatActivity()
 						}
 						.setNegativeButton(R.string.action_quit_session) { _, _ -> }
 						.create()
+					dialog = newDialog
 					dialogContents = CreateErrorDialog
-					dialog.show()
+					newDialog.show()
 				}
 			}
 
@@ -334,7 +370,7 @@ class StreamActivity : AppCompatActivity()
 					val view = layoutInflater.inflate(R.layout.dialog_login_pin, null)
 					val pinEditText = view.findViewById<EditText>(R.id.pinEditText)
 
-					val dialog = MaterialAlertDialogBuilder(this)
+					val newDialog = MaterialAlertDialogBuilder(this)
 						.setMessage(
 							if(state.pinIncorrect)
 								R.string.alert_message_login_pin_request_incorrect
@@ -354,8 +390,9 @@ class StreamActivity : AppCompatActivity()
 							finish()
 						}
 						.create()
+					dialog = newDialog
 					dialogContents = PinRequestDialog
-					dialog.show()
+					newDialog.show()
 				}
 			}
 			else ->{}

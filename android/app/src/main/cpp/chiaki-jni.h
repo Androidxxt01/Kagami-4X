@@ -10,7 +10,10 @@
 
 #define E (*env)
 
-JNIEnv *attach_thread_jni();
+#include <stdbool.h>
+
+JNIEnv *attach_thread_jni(bool *attached);
+void detach_thread_jni(bool attached);
 jobject jnistr_from_ascii(JNIEnv *env, const char *str);
 
 extern JavaVM *global_vm;

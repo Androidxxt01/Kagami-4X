@@ -30,9 +30,16 @@ android {
         targetSdk 35
         versionCode 12
         versionName chiakiVersion
+        def abiFiltersProp = project.findProperty("chiakiAbiFilters")?.toString()?.trim()
+        if (abiFiltersProp) {
+            ndk {
+                abiFilters(*abiFiltersProp.split(",").collect { it.trim() }.findAll { it })
+            }
+        }
         externalNativeBuild {
             cmake {
-                arguments "-DCHIAKI_ENABLE_TESTS=OFF",
+                def cmakeArgs = [
+                        "-DCHIAKI_ENABLE_TESTS=OFF",
                         "-DCHIAKI_ENABLE_CLI=OFF",
                         "-DCHIAKI_ENABLE_GUI=OFF",
                         "-DCHIAKI_ENABLE_BOREALIS=OFF",
@@ -51,6 +58,14 @@ android {
                         "-DANDROID_STL=c++_shared",
                         "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
                         "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
+                ]
+                if (project.findProperty("chiakiUseCcache")?.toString()?.toBoolean()) {
+                    cmakeArgs += [
+                            "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
+                            "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+                    ]
+                }
+                arguments(*cmakeArgs)
             }
         }
     }

@@ -10,10 +10,21 @@ on:
       - merge-desktop
       - 'feature-*'
   workflow_dispatch:
+    inputs:
+      abi_mode:
+        description: 'Arquiteturas para compilar (arm64-v8a é ~4x mais rápido)'
+        required: false
+        default: 'arm64-v8a'
+        type: choice
+        options:
+          - arm64-v8a
+          - all
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ABI_MODE: ${{ inputs.abi_mode || 'arm64-v8a' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,21 +48,25 @@ jobs:
         with:
           validate-wrappers: false
 
-      - name: Cache CMake dependencies
+      - name: Cache native build and ccache
         uses: actions/cache@v4
         with:
-          path: android/app/.cxx/**/_deps
-          key: ${{ runner.os }}-cmake-deps-${{ hashFiles('CMakeLists.txt', 'cmake/**/*.cmake', 'android/app/CMakeLists.txt', 'android/app/src/main/cpp/CMakeLists.txt') }}
+          path: |
+            android/app/.cxx
+            android/app/build/intermediates/cxx
+            ~/.cache/ccache
+          key: ${{ runner.os }}-native-${{ env.ABI_MODE }}-${{ hashFiles('CMakeLists.txt', 'cmake/**/*.cmake', 'lib/**', 'android/app/CMakeLists.txt', 'android/app/src/main/cpp/**', 'android/app/build.gradle') }}
           restore-keys: |
-            ${{ runner.os }}-cmake-deps-
+            ${{ runner.os }}-native-${{ env.ABI_MODE }}-
+            ${{ runner.os }}-native-
 
       - name: Install Android NDK and CMake
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Install protobuf compiler
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - name: Install protobuf compiler and ccache
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler ccache
 
       - name: Decode Debug Keystore
         run: |
@@ -65,9 +80,14 @@ jobs:
         run: |
           set -o pipefail
           : > build.log
+          GRADLE_ARGS=(-PchiakiUseCcache=true)
+          if [ "${ABI_MODE}" != "all" ]; then
+            GRADLE_ARGS+=(-PchiakiAbiFilters="${ABI_MODE}")
+          fi
           for attempt in 1 2 3; do
-            echo "assembleDebug attempt ${attempt}/3"
-            if ./gradlew assembleDebug --stacktrace --console=plain 2>&1 | tee -a build.log; then
+            echo "assembleDebug attempt ${attempt}/3 (ABI_MODE=${ABI_MODE})"
+            if ./gradlew assembleDebug "${GRADLE_ARGS[@]}" --stacktrace --console=plain 2>&1 | tee -a build.log; then
+              ccache -s || true
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
@@ -89,5 +109,5 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: android-debug-apk
+          name: android-debug-apk-${{ env.ABI_MODE }}
           path: android/app/build/outputs/apk/debug/*.apk

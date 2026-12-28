@@ -122,8 +122,9 @@ class RegistActivity: AppCompatActivity(), RevealActivity
 		}
 
 
-		val pin = binding.pinEditText.text.toString()
-		val pinValid = pin.length == PIN_LENGTH
+		val pin = binding.pinEditText.text.toString().trim()
+		val pinValue = if(pin.length == PIN_LENGTH && pin.all { it.isDigit() }) pin.toIntOrNull() else null
+		val pinValid = pinValue != null
 
 		binding.hostEditText.error = if(!hostValid) getString(R.string.entered_host_invalid) else null
 		binding.psnIdEditText.error =
@@ -137,7 +138,7 @@ class RegistActivity: AppCompatActivity(), RevealActivity
 				null
 		binding.pinEditText.error = if(!pinValid) getString(R.string.regist_pin_invalid, PIN_LENGTH) else null
 
-		if(!hostValid || !psnIdValid || !pinValid)
+		if(!hostValid || !psnIdValid || pinValue == null)
 			return
 
 		val target = when(ps4Version)
@@ -148,7 +149,7 @@ class RegistActivity: AppCompatActivity(), RevealActivity
 			RegistViewModel.ConsoleVersion.PS4_LT_7 -> Target.PS4_8
 		}
 
-		val registInfo = RegistInfo(target, host, broadcast, psnOnlineId, psnAccountId, pin.toInt())
+		val registInfo = RegistInfo(target, host, broadcast, psnOnlineId, psnAccountId, pinValue)
 
 		Intent(this, RegistExecuteActivity::class.java).also {
 			it.putExtra(RegistExecuteActivity.EXTRA_REGIST_INFO, registInfo)

@@ -57,8 +57,9 @@ class CircularBuffer
 		 */
 		void Flush()
 		{
-			full_queue = Queue();
-			free_queue = Queue();
+			uint8_t *tmp = nullptr;
+			while(full_queue.pop(tmp)) {}
+			while(free_queue.pop(tmp)) {}
 			FlushChunks();
 		}
 

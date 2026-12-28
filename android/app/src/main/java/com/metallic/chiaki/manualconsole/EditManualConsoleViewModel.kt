@@ -52,15 +52,18 @@ class EditManualConsoleViewModel(val database: AppDatabase, manualHostId: Long?)
 
 	var selectedRegisteredHost = MutableLiveData<RegisteredHost?>(null)
 
-	fun saveHost(host: String)
+	fun saveHost(host: String, onSaved: () -> Unit = {})
 	{
+		val registeredHost = selectedRegisteredHost.value?.id
+		val existing = existingHost?.value
 		viewModelScope.launch(Dispatchers.IO) {
-			val registeredHost = selectedRegisteredHost.value?.id
-			val existingHost = existingHost?.value
-			if(existingHost != null)
-				database.manualHostDao().update(ManualHost(id = existingHost.id, host = host, registeredHost = registeredHost))
+			if(existing != null)
+				database.manualHostDao().update(ManualHost(id = existing.id, host = host, registeredHost = registeredHost))
 			else
 				database.manualHostDao().insert(ManualHost(host = host, registeredHost = registeredHost))
+			withContext(Dispatchers.Main) {
+				onSaved()
+			}
 		}
 	}
 }

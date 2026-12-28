@@ -19,6 +19,7 @@ typedef struct android_chiaki_video_decoder_t
 	ANativeWindow *window;
 	uint64_t timestamp_cur;
 	ChiakiThread output_thread;
+	bool output_thread_started;
 	bool shutdown_output;
 	int32_t target_width;
 	int32_t target_height;

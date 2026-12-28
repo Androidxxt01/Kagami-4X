@@ -14,7 +14,7 @@
 
 using AudioBuffer = CircularBuffer<BUFFER_CHUNKS_COUNT, BUFFER_CHUNK_SIZE>;
 
-class AudioOutput;
+struct AudioOutput;
 
 class AudioOutputCallback: public oboe::AudioStreamCallback
 {
@@ -56,7 +56,16 @@ extern "C" void android_chiaki_audio_output_free(void *audio_output)
 
 extern "C" void android_chiaki_audio_output_settings(uint32_t channels, uint32_t rate, void *audio_output)
 {
+	if(!audio_output)
+		return;
 	auto ao = reinterpret_cast<AudioOutput *>(audio_output);
+
+	if(ao->stream)
+	{
+		ao->stream->requestStop();
+		ao->stream = nullptr;
+	}
+	ao->buf.Flush();
 
 	oboe::AudioStreamBuilder builder;
 	builder.setPerformanceMode(oboe::PerformanceMode::LowLatency)
@@ -67,20 +76,28 @@ extern "C" void android_chiaki_audio_output_settings(uint32_t channels, uint32_t
 		->setCallback(&ao->stream_callback);
 
 	auto result = builder.openManagedStream(ao->stream);
-	if(result == oboe::Result::OK)
-		CHIAKI_LOGI(ao->log, "Audio Output opened Oboe stream");
-	else
+	if(result != oboe::Result::OK || !ao->stream)
+	{
 		CHIAKI_LOGE(ao->log, "Audio Output failed to open Oboe stream: %s", oboe::convertToText(result));
+		ao->stream = nullptr;
+		return;
+	}
+	CHIAKI_LOGI(ao->log, "Audio Output opened Oboe stream");
 
 	result = ao->stream->start();
 	if(result == oboe::Result::OK)
 		CHIAKI_LOGI(ao->log, "Audio Output started Oboe stream");
 	else
+	{
 		CHIAKI_LOGE(ao->log, "Audio Output failed to start Oboe stream: %s", oboe::convertToText(result));
+		ao->stream = nullptr;
+	}
 }
 
 extern "C" void android_chiaki_audio_output_frame(int16_t *buf, size_t samples_count, void *audio_output)
 {
+	if(!audio_output || !buf || samples_count == 0)
+		return;
 	auto ao = reinterpret_cast<AudioOutput *>(audio_output);
 
 	size_t buf_size = samples_count * sizeof(int16_t);

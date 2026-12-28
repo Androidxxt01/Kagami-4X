@@ -46,13 +46,15 @@ class RegistExecuteActivity: AppCompatActivity()
 		binding.logTextView.setHorizontallyScrolling(true)
 		binding.logTextView.movementMethod = ScrollingMovementMethod()
 		viewModel.logText.observe(this, Observer {
-			val textLayout = binding.logTextView.layout ?: return@Observer
-			val lineCount = textLayout.lineCount
-			if(lineCount < 1)
-				return@Observer
 			binding.logTextView.text = it
-			val scrollY = textLayout.getLineBottom(lineCount - 1) - binding.logTextView.height + binding.logTextView.paddingTop + binding.logTextView.paddingBottom
-			binding.logTextView.scrollTo(0, max(scrollY, 0))
+			binding.logTextView.post {
+				val textLayout = binding.logTextView.layout ?: return@post
+				val lineCount = textLayout.lineCount
+				if(lineCount < 1)
+					return@post
+				val scrollY = textLayout.getLineBottom(lineCount - 1) - binding.logTextView.height + binding.logTextView.paddingTop + binding.logTextView.paddingBottom
+				binding.logTextView.scrollTo(0, max(scrollY, 0))
+			}
 		})
 
 		viewModel.state.observe(this, Observer {
@@ -110,6 +112,13 @@ class RegistExecuteActivity: AppCompatActivity()
 		viewModel.stop()
 	}
 
+	override fun onDestroy()
+	{
+		super.onDestroy()
+		dialog?.dismiss()
+		dialog = null
+	}
+
 	private var dialog: AlertDialog? = null
 
 	private fun showDuplicateDialog()
@@ -121,10 +130,12 @@ class RegistExecuteActivity: AppCompatActivity()
 
 		dialog = MaterialAlertDialogBuilder(this)
 			.setMessage(getString(R.string.alert_regist_duplicate, macStr))
-			.setNegativeButton(R.string.action_regist_discard) { _, _ ->  }
+			.setNegativeButton(R.string.action_regist_discard) { _, _ -> dialog = null }
 			.setPositiveButton(R.string.action_regist_overwrite) { _, _ ->
+				dialog = null
 				viewModel.saveHost()
 			}
+			.setOnDismissListener { dialog = null }
 			.create()
 			.also { it.show() }
 

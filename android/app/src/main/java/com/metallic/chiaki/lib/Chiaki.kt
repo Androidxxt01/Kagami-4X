@@ -200,6 +200,10 @@ data class ControllerState constructor(
 		val TOUCHPAD_HEIGHT: UShort = 942U
 	}
 
+	fun deepCopy() = copy(
+		touches = Array(touches.size) { touches[it].copy() }
+	)
+
 	infix fun or(o: ControllerState) = ControllerState(
 		buttons = buttons or o.buttons,
 		l2State = maxOf(l2State, o.l2State),
@@ -208,7 +212,7 @@ data class ControllerState constructor(
 		leftY = maxAbs(leftY, o.leftY),
 		rightX = maxAbs(rightX, o.rightX),
 		rightY = maxAbs(rightY, o.rightY),
-		touches = touches.zip(o.touches) { a, b -> if(a.id >= 0) a else b }.toTypedArray(),
+		touches = touches.zip(o.touches) { a, b -> if(a.id >= 0) a.copy() else b.copy() }.toTypedArray(),
 		gyroX = gyroX,
 		gyroY = gyroY,
 		gyroZ = gyroZ,
@@ -327,6 +331,7 @@ class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean)
 		fun sessionEvent(event: Event)
 	}
 
+	@Volatile
 	private var nativePtr: Long
 	var eventCallback: ((event: Event) -> Unit)? = null
 
@@ -340,16 +345,30 @@ class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean)
 		nativePtr = result.ptr
 	}
 
-	fun start() = ErrorCode(ChiakiNative.sessionStart(nativePtr))
-	fun stop() = ErrorCode(ChiakiNative.sessionStop(nativePtr))
+	fun start(): ErrorCode
+	{
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return ErrorCode(1)
+		return ErrorCode(ChiakiNative.sessionStart(ptr))
+	}
+
+	fun stop(): ErrorCode
+	{
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return ErrorCode(1)
+		return ErrorCode(ChiakiNative.sessionStop(ptr))
+	}
 
 	fun dispose()
 	{
-		if(nativePtr == 0L)
+		val ptr = nativePtr
+		if(ptr == 0L)
 			return
-		ChiakiNative.sessionJoin(nativePtr)
-		ChiakiNative.sessionFree(nativePtr)
 		nativePtr = 0L
+		ChiakiNative.sessionJoin(ptr)
+		ChiakiNative.sessionFree(ptr)
 	}
 
 	private fun event(event: Event)
@@ -379,17 +398,26 @@ class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean)
 
 	fun setSurface(surface: Surface?)
 	{
-		ChiakiNative.sessionSetSurface(nativePtr, surface)
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return
+		ChiakiNative.sessionSetSurface(ptr, surface)
 	}
 
 	fun setControllerState(controllerState: ControllerState)
 	{
-		ChiakiNative.sessionSetControllerState(nativePtr, controllerState)
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return
+		ChiakiNative.sessionSetControllerState(ptr, controllerState)
 	}
 
 	fun setLoginPin(pin: String)
 	{
-		ChiakiNative.sessionSetLoginPin(nativePtr, pin)
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return
+		ChiakiNative.sessionSetLoginPin(ptr, pin)
 	}
 }
 
@@ -502,6 +530,7 @@ class Regist(
 	val callback: (RegistEvent) -> Unit
 )
 {
+	@Volatile
 	private var nativePtr: Long
 
 	init
@@ -516,15 +545,19 @@ class Regist(
 
 	fun stop()
 	{
-		ChiakiNative.registStop(nativePtr)
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return
+		ChiakiNative.registStop(ptr)
 	}
 
 	fun dispose()
 	{
-		if(nativePtr == 0L)
+		val ptr = nativePtr
+		if(ptr == 0L)
 			return
-		ChiakiNative.registFree(nativePtr)
 		nativePtr = 0L
+		ChiakiNative.registFree(ptr)
 	}
 
 	private fun event(event: RegistEvent)

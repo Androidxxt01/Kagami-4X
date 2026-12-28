@@ -64,9 +64,25 @@ object PhysicalControllerMappings
 	fun deviceKey(device: InputDevice): String =
 		"${device.descriptor.ifBlank { device.name }}|${device.vendorId}:${device.productId}"
 
-	fun isController(device: InputDevice): Boolean =
-		(device.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-			(device.sources and InputDevice.SOURCE_CLASS_JOYSTICK) == InputDevice.SOURCE_CLASS_JOYSTICK
+	fun isController(device: InputDevice): Boolean
+	{
+		if(device.isVirtual)
+			return false
+		val hasGamepadSource = (device.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+		val hasJoystickSource = (device.sources and InputDevice.SOURCE_CLASS_JOYSTICK) == InputDevice.SOURCE_CLASS_JOYSTICK
+		if(!hasGamepadSource && !hasJoystickSource)
+			return false
+		val hasGamepadKeys = device.hasKeys(
+			KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+			KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+			KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+			KeyEvent.KEYCODE_BUTTON_START
+		).any { it }
+		val hasJoystickAxis = device.motionRanges.any {
+			(it.source and InputDevice.SOURCE_CLASS_JOYSTICK) == InputDevice.SOURCE_CLASS_JOYSTICK
+		}
+		return hasGamepadKeys || hasJoystickAxis
+	}
 
 	private const val profilesKey = "physical_controller_mapping_profiles_v1"
 	private const val activeProfileKey = "physical_controller_mapping_active_profile"

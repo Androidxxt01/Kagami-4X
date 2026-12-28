@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executors
 
 val DiscoveryHost.serverMac get() = this.hostId?.hexToByteArray()?.let {
 	if(it.size == MacAddress.LENGTH)
@@ -33,6 +34,7 @@ class DiscoveryManager
 	}
 
 	private var discoveryService: DiscoveryService? = null
+	private val wakeupExecutor = Executors.newSingleThreadExecutor()
 
 	private val _discoveryActive = MutableStateFlow(false)
 	val discoveryActive: StateFlow<Boolean> get() = _discoveryActive.asStateFlow()
@@ -63,6 +65,7 @@ class DiscoveryManager
 	fun dispose()
 	{
 		active = false
+		wakeupExecutor.shutdown()
 	}
 
 	fun sendWakeup(host: String, registKey: ByteArray, ps5: Boolean)
@@ -72,7 +75,12 @@ class DiscoveryManager
 			Log.e("DiscoveryManager", "Failed to convert registKey to int", e)
 			return
 		}
-		DiscoveryService.wakeup(discoveryService, host, credential, ps5)
+		if(!wakeupExecutor.isShutdown)
+		{
+			wakeupExecutor.execute {
+				DiscoveryService.wakeup(null, host, credential, ps5)
+			}
+		}
 	}
 
 	private fun updateService()

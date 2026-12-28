@@ -59,12 +59,15 @@ class SettingsRegisteredHostsFragment: AppCompatDialogFragment(), TitleFragment
 					.setNegativeButton(R.string.action_keep) { _, _ ->
 						adapter.notifyItemChanged(pos) // to reset the swipe
 					}
+					.setOnCancelListener {
+						adapter.notifyItemChanged(pos) // to reset the swipe
+					}
 					.create()
 					.show()
 			}
 		}
 		ItemTouchHelper(itemTouchSwipeCallback).attachToRecyclerView(binding.hostsRecyclerView)
-		viewModel.registeredHosts.observe(this, Observer {
+		viewModel.registeredHosts.observe(viewLifecycleOwner, Observer {
 			adapter.hosts = it
 			binding.emptyInfoGroup.visibility = if(it.isEmpty()) View.VISIBLE else View.GONE
 		})
@@ -75,6 +78,12 @@ class SettingsRegisteredHostsFragment: AppCompatDialogFragment(), TitleFragment
 				startActivity(it, ActivityOptions.makeSceneTransitionAnimation(activity).toBundle())
 			}
 		}
+	}
+
+	override fun onDestroyView()
+	{
+		super.onDestroyView()
+		_binding = null
 	}
 
 	override fun getTitle(resources: Resources): String = resources.getString(R.string.preferences_registered_hosts_title)

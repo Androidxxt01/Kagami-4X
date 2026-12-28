@@ -218,16 +218,20 @@ class PhysicalControllerMappingActivity : AppCompatActivity()
 			refreshDevices()
 	}
 
-	private fun refreshDevices(preferredDeviceId: Int? = selectedDeviceId)
+	private fun refreshDevices(preferredDeviceId: Int? = selectedDeviceId, preserveProfileSelection: Boolean = false)
 	{
 		devices = InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }
 			.filter { PhysicalControllerMappings.isController(it) }
 		val selectedIndex = devices.indexOfFirst { it.id == preferredDeviceId }.let { if(it >= 0) it else 0 }
 		selectedDeviceId = devices.getOrNull(selectedIndex)?.id
 		val selectedDevice = devices.getOrNull(selectedIndex)
-		selectedProfileId = if(selectedDevice != null)
-			PhysicalControllerMappings.profileForDevice(this, PhysicalControllerMappings.deviceKey(selectedDevice)).id
-		else PhysicalControllerMappings.activeGlobalProfileId(this)
+		val availableProfiles = PhysicalControllerMappings.profiles(this)
+		if(!preserveProfileSelection || availableProfiles.none { it.id == selectedProfileId })
+		{
+			selectedProfileId = if(selectedDevice != null)
+				PhysicalControllerMappings.profileForDevice(this, PhysicalControllerMappings.deviceKey(selectedDevice)).id
+			else PhysicalControllerMappings.activeGlobalProfileId(this)
+		}
 		val labels = devices.map { "${it.name} (${it.vendorId.toString(16)}:${it.productId.toString(16)})" }
 		deviceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, labels).apply {
 			setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
@@ -395,7 +399,7 @@ class PhysicalControllerMappingActivity : AppCompatActivity()
 		capturedCombo.clear()
 		learningPanel.visibility = View.GONE
 		selectedDeviceId = device.id
-		refreshDevices(device.id)
+		refreshDevices(device.id, preserveProfileSelection = true)
 	}
 
 	private fun restoreSelectedProfile()
@@ -420,15 +424,15 @@ class PhysicalControllerMappingActivity : AppCompatActivity()
 			{
 				0 -> editProfileName(getString(R.string.physical_mapping_profile_create)) { name ->
 					selectedProfileId = PhysicalControllerMappings.createProfile(this, name)
-					refreshDevices()
+					refreshDevices(preserveProfileSelection = true)
 				}
 				1 -> if(selectedProfileId != "default") editProfileName(getString(R.string.physical_mapping_profile_rename)) { name ->
 					PhysicalControllerMappings.renameProfile(this, selectedProfileId, name)
-					refreshDevices()
+					refreshDevices(preserveProfileSelection = true)
 				}
 				2 -> editProfileName(getString(R.string.physical_mapping_profile_duplicate)) { name ->
 					selectedProfileId = PhysicalControllerMappings.createProfile(this, name, selectedProfileId)
-					refreshDevices()
+					refreshDevices(preserveProfileSelection = true)
 				}
 				3 -> if(selectedProfileId != "default") AlertDialog.Builder(this)
 					.setMessage(getString(R.string.physical_mapping_profile_delete_confirm))
@@ -436,15 +440,15 @@ class PhysicalControllerMappingActivity : AppCompatActivity()
 					.setPositiveButton(android.R.string.ok) { _, _ ->
 						PhysicalControllerMappings.deleteProfile(this, selectedProfileId)
 						selectedProfileId = PhysicalControllerMappings.activeGlobalProfileId(this)
-						refreshDevices()
+						refreshDevices(preserveProfileSelection = true)
 					}.show()
 				4 -> devices.firstOrNull { it.id == selectedDeviceId }?.let { device ->
 					PhysicalControllerMappings.associateProfile(this, selectedProfileId, PhysicalControllerMappings.deviceKey(device))
-					refreshDevices(device.id)
+					refreshDevices(device.id, preserveProfileSelection = true)
 				}
 				5 -> {
 					PhysicalControllerMappings.associateProfile(this, selectedProfileId, null)
-					refreshDevices()
+					refreshDevices(preserveProfileSelection = true)
 				}
 			}
 		}.show()
@@ -470,6 +474,18 @@ class PhysicalControllerMappingActivity : AppCompatActivity()
 		Log.d("PhysMap", "key keyCode=${event.keyCode} source=${event.source} action=${event.action}")
 		if(learningTarget != null && learningTypeContainer.visibility != View.VISIBLE)
 		{
+			if(event.keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+				event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+				event.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE)
+			{
+				return super.dispatchKeyEvent(event)
+			}
+			if(event.keyCode == KeyEvent.KEYCODE_BACK && !isControllerSource(event.source))
+			{
+				if(event.action == KeyEvent.ACTION_UP)
+					cancelLearning()
+				return true
+			}
 			if(event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
 			{
 				handleLearningKeyEvent(event)

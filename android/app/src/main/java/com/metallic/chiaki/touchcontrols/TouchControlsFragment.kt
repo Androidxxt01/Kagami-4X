@@ -117,12 +117,18 @@ abstract class TouchControlsFragment : Fragment()
 	var onScreenControlsEnabled: LiveData<Boolean>? = null
 	var gamepadDisplayMode: String = "always"
 	protected var controlsEnabled = true
+
+	fun refreshControlsVisibility()
+	{
+		view?.let { updateControlsVisibility(it) }
+	}
+
 	protected fun updateControlsVisibility(view: View)
 	{
 		val hasGamepad = InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }
 			.any { PhysicalControllerMappings.isController(it) }
 		val mode = if(hasGamepad) gamepadDisplayMode else "always"
-		val shouldShow = if(hasGamepad) mode != "hide" else controlsEnabled
+		val shouldShow = controlsEnabled && (!hasGamepad || mode != "hide")
 		view.visibility = if(shouldShow) View.VISIBLE else View.GONE
 		view.alpha = if(mode == "dim") 0.45f else 1.0f
 	}
@@ -208,6 +214,18 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		view?.let { updateControlsVisibility(it) }
 	}
 
+	override fun onDestroyView()
+	{
+		super.onDestroyView()
+		editBar = null
+		selectedBar = null
+		globalOpacityControl = null
+		selectionOverlay = null
+		editing = false
+		selectedControlId = null
+		_binding = null
+	}
+
 	/** Opens the layout picker/editor from the stream overlay. */
 	fun openControlLayoutEditor() {
 		if (!isAdded) return
@@ -223,14 +241,22 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 				which == 0 -> enterEditMode()
 				which == 1 -> createProfile()
 				which == 2 -> restoreDefault()
-				else -> { activeProfile = profiles.getOrNull(which - 3); applyLayout(); saveLayout(); enterEditMode() }
+				else -> {
+					activeProfile = profiles.getOrNull(which - 3)
+					applyLayout()
+					saveLayout()
+					if (editing) {
+						globalOpacityControl?.progress = activeProfile?.opacity ?: 75
+						selectedControlId?.let { showSelectedPanel() }
+					}
+				}
 			}
 		}.create()
 		dialog.setOnDismissListener {
 			if (editing) {
-					globalOpacityControl?.progress = activeProfile?.opacity ?: 75
+				globalOpacityControl?.progress = activeProfile?.opacity ?: 75
 				showEditBar()
-					selectedControlId?.let { showSelectedPanel() }
+				selectedControlId?.let { showSelectedPanel() }
 				editBar?.bringToFront()
 				selectedBar?.bringToFront()
 				binding.root.requestLayout()
@@ -244,6 +270,7 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		if (profiles.none { it.name == "Padrão" }) profiles.add(ControlLayoutProfile("Padrão"))
 		activeProfile = profiles.firstOrNull { it.name == layoutStore.activeName() } ?: profiles.first { it.name == "Padrão" }
 		view?.post {
+			if (_binding == null) return@post
 			controlViews.forEach { (key, control) -> defaultGeometry[key] = ControlLayoutItem(
 				((rootX(control) - binding.root.paddingLeft) / usableWidth()).coerceIn(0f, 1f),
 				((rootY(control) - binding.root.paddingTop) / usableHeight()).coerceIn(0f, 1f),
@@ -280,12 +307,13 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 	}
 
 	fun enterEditMode() {
-		if (editing) return
+		if (editing || _binding == null) return
 		if (binding.root.width == 0 || binding.root.height == 0) {
 			binding.root.post { enterEditMode() }
 			return
 		}
 		editing = true
+		selectionOverlay?.visibility = View.VISIBLE
 		Toast.makeText(requireContext(), "Arraste os controles; redimensione pelo canto inferior direito.", Toast.LENGTH_LONG).show()
 		controlViews.forEach { (key, control) ->
 			control.setOnTouchListener { target, event ->
@@ -336,7 +364,24 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		}) }
 		globalOpacityControl = opacity
 		val restore = Button(requireContext()).apply { text = getString(R.string.touch_editor_default); setOnClickListener { restoreDefault() } }
-		val done = Button(requireContext()).apply { text = getString(R.string.touch_editor_done); setOnClickListener { savePositions(); editing = false; selectedControlId = null; selectionOverlay?.selected = null; selectedBar?.let { (binding.root as ViewGroup).removeView(it) }; selectedBar = null; controlViews.forEach { it.second.setOnTouchListener(null) }; (binding.root as ViewGroup).removeView(bar); editBar = null; (activity as? androidx.appcompat.app.AppCompatActivity)?.finish() } }
+		val done = Button(requireContext()).apply {
+			text = getString(R.string.touch_editor_done)
+			setOnClickListener {
+				savePositions()
+				editing = false
+				selectedControlId = null
+				selectionOverlay?.selected = null
+				selectionOverlay?.visibility = View.GONE
+				selectedBar?.let { (binding.root as ViewGroup).removeView(it) }
+				selectedBar = null
+				controlViews.forEach { it.second.setOnTouchListener(null) }
+				(binding.root as ViewGroup).removeView(bar)
+				editBar = null
+				if (activity is com.metallic.chiaki.settings.TouchControlsEditorActivity) {
+					activity?.finish()
+				}
+			}
+		}
 		bar.addView(profileButton); bar.addView(opacity, LinearLayout.LayoutParams(dp(130), dp(48))); bar.addView(restore); bar.addView(done)
 		val lp = ConstraintLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topToTop = ConstraintLayout.LayoutParams.PARENT_ID; startToStart = ConstraintLayout.LayoutParams.PARENT_ID; endToEnd = ConstraintLayout.LayoutParams.PARENT_ID; topMargin = dp(12) }
 		(binding.root as ViewGroup).addView(bar, lp); editBar = bar
@@ -405,6 +450,7 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 	}
 
 	private fun applyLayout() {
+		if (_binding == null) return
 		val profile = activeProfile ?: return
 		if (binding.root.width == 0 || binding.root.height == 0) { binding.root.post { applyLayout() }; return }
 		controlViews.forEach { (key, control) ->
@@ -416,6 +462,7 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 			val h = (item.height * usableHeight()).toInt().coerceIn(1, usableHeight().toInt())
 			control.layoutParams = control.layoutParams.apply { width = w; height = h }
 			control.post {
+				if (_binding == null) return@post
 				setClampedPosition(control, binding.root.paddingLeft + item.x * usableWidth(), binding.root.paddingTop + item.y * usableHeight())
 				control.alpha = profile.opacity / 100f * (item.opacity / 100f)
 				selectionOverlay?.invalidate()
@@ -500,6 +547,7 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 	private fun installEditorGestures() { controlViews.forEach { (_, control) -> control.isLongClickable = true } }
 	private fun installSelectionOverlay() {
 		val overlay = ControlSelectionOverlay(requireContext()).apply {
+			visibility = View.GONE
 			isClickable = true
 			importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 			onResize = { target, width, height, finished ->

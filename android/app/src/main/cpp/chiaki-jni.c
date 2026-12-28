@@ -86,18 +86,30 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
 	return JNI_VERSION;
 }
 
-JNIEnv *attach_thread_jni()
+JNIEnv *attach_thread_jni(bool *attached)
 {
+	if(attached)
+		*attached = false;
 	JNIEnv *env;
 	int r = (*global_vm)->GetEnv(global_vm, (void **)&env, JNI_VERSION);
 	if(r == JNI_OK)
 		return env;
 
 	if((*global_vm)->AttachCurrentThread(global_vm, &env, NULL) == 0)
+	{
+		if(attached)
+			*attached = true;
 		return env;
+	}
 
 	CHIAKI_LOGE(&global_log, "Failed to get JNIEnv from JavaVM or attach");
 	return NULL;
+}
+
+void detach_thread_jni(bool attached)
+{
+	if(attached)
+		(*global_vm)->DetachCurrentThread(global_vm);
 }
 
 JNIEXPORT jstring JNICALL JNI_FCN(errorCodeToString)(JNIEnv *env, jobject obj, jint value)
@@ -165,7 +177,8 @@ static void android_chiaki_event_cb(ChiakiEvent *event, void *user)
 {
 	AndroidChiakiSession *session = user;
 
-	JNIEnv *env = attach_thread_jni();
+	bool attached = false;
+	JNIEnv *env = attach_thread_jni(&attached);
 	if(!env)
 		return;
 
@@ -203,7 +216,7 @@ static void android_chiaki_event_cb(ChiakiEvent *event, void *user)
 			break;
 	}
 
-	(*global_vm)->DetachCurrentThread(global_vm);
+	detach_thread_jni(attached);
 }
 
 JNIEXPORT void JNICALL JNI_FCN(sessionCreate)(JNIEnv *env, jobject obj, jobject result, jobject connect_info_obj, jstring log_file_str, jboolean log_verbose, jobject java_session)
@@ -386,6 +399,8 @@ JNIEXPORT void JNICALL JNI_FCN(sessionFree)(JNIEnv *env, jobject obj, jlong ptr)
 JNIEXPORT jint JNICALL JNI_FCN(sessionStart)(JNIEnv *env, jobject obj, jlong ptr)
 {
 	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session)
+		return CHIAKI_ERR_INVALID_DATA;
 	CHIAKI_LOGI(session->log, "Start JNI Session");
 	return chiaki_session_start(&session->session);
 }
@@ -393,6 +408,8 @@ JNIEXPORT jint JNICALL JNI_FCN(sessionStart)(JNIEnv *env, jobject obj, jlong ptr
 JNIEXPORT jint JNICALL JNI_FCN(sessionStop)(JNIEnv *env, jobject obj, jlong ptr)
 {
 	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session)
+		return CHIAKI_ERR_INVALID_DATA;
 	CHIAKI_LOGI(session->log, "Stop JNI Session");
 	return chiaki_session_stop(&session->session);
 }
@@ -400,6 +417,8 @@ JNIEXPORT jint JNICALL JNI_FCN(sessionStop)(JNIEnv *env, jobject obj, jlong ptr)
 JNIEXPORT jint JNICALL JNI_FCN(sessionJoin)(JNIEnv *env, jobject obj, jlong ptr)
 {
 	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session)
+		return CHIAKI_ERR_INVALID_DATA;
 	CHIAKI_LOGI(session->log, "Join JNI Session");
 	return chiaki_session_join(&session->session);
 }
@@ -407,12 +426,16 @@ JNIEXPORT jint JNICALL JNI_FCN(sessionJoin)(JNIEnv *env, jobject obj, jlong ptr)
 JNIEXPORT void JNICALL JNI_FCN(sessionSetSurface)(JNIEnv *env, jobject obj, jlong ptr, jobject surface)
 {
 	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session)
+		return;
 	android_chiaki_video_decoder_set_surface(&session->video_decoder, env, surface);
 }
 
 JNIEXPORT void JNICALL JNI_FCN(sessionSetControllerState)(JNIEnv *env, jobject obj, jlong ptr, jobject controller_state_java)
 {
 	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session || !controller_state_java)
+		return;
 	ChiakiControllerState controller_state;
 	chiaki_controller_state_set_idle(&controller_state);
 	controller_state.buttons = (uint32_t)E->GetIntField(env, controller_state_java, session->java_controller_state_buttons);
@@ -423,15 +446,25 @@ JNIEXPORT void JNICALL JNI_FCN(sessionSetControllerState)(JNIEnv *env, jobject o
 	controller_state.right_x = (int16_t)E->GetShortField(env, controller_state_java, session->java_controller_state_right_x);
 	controller_state.right_y = (int16_t)E->GetShortField(env, controller_state_java, session->java_controller_state_right_y);
 	jobjectArray touch_array = E->GetObjectField(env, controller_state_java, session->java_controller_state_touches);
-	size_t touch_array_len = (size_t)E->GetArrayLength(env, touch_array);
+	size_t touch_array_len = touch_array ? (size_t)E->GetArrayLength(env, touch_array) : 0;
 	for(size_t i = 0; i < CHIAKI_CONTROLLER_TOUCHES_MAX; i++)
 	{
 		if(i < touch_array_len)
 		{
 			jobject touch = E->GetObjectArrayElement(env, touch_array, i);
-			controller_state.touches[i].x = (uint16_t)E->GetShortField(env, touch, session->java_controller_touch_x);
-			controller_state.touches[i].y = (uint16_t)E->GetShortField(env, touch, session->java_controller_touch_y);
-			controller_state.touches[i].id = (int8_t)E->GetByteField(env, touch, session->java_controller_touch_id);
+			if(touch)
+			{
+				controller_state.touches[i].x = (uint16_t)E->GetShortField(env, touch, session->java_controller_touch_x);
+				controller_state.touches[i].y = (uint16_t)E->GetShortField(env, touch, session->java_controller_touch_y);
+				controller_state.touches[i].id = (int8_t)E->GetByteField(env, touch, session->java_controller_touch_id);
+				E->DeleteLocalRef(env, touch);
+			}
+			else
+			{
+				controller_state.touches[i].x = 0;
+				controller_state.touches[i].y = 0;
+				controller_state.touches[i].id = -1;
+			}
 		}
 		else
 		{
@@ -440,6 +473,8 @@ JNIEXPORT void JNICALL JNI_FCN(sessionSetControllerState)(JNIEnv *env, jobject o
 			controller_state.touches[i].id = -1;
 		}
 	}
+	if(touch_array)
+		E->DeleteLocalRef(env, touch_array);
 	controller_state.gyro_x = E->GetFloatField(env, controller_state_java, session->java_controller_state_gyro_x);
 	controller_state.gyro_y = E->GetFloatField(env, controller_state_java, session->java_controller_state_gyro_y);
 	controller_state.gyro_z = E->GetFloatField(env, controller_state_java, session->java_controller_state_gyro_z);
@@ -456,7 +491,11 @@ JNIEXPORT void JNICALL JNI_FCN(sessionSetControllerState)(JNIEnv *env, jobject o
 JNIEXPORT void JNICALL JNI_FCN(sessionSetLoginPin)(JNIEnv *env, jobject obj, jlong ptr, jstring pin_java)
 {
 	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session || !pin_java)
+		return;
 	const char *pin = E->GetStringUTFChars(env, pin_java, NULL);
+	if(!pin)
+		return;
 	chiaki_session_set_login_pin(&session->session, (const uint8_t *)pin, strlen(pin));
 	E->ReleaseStringUTFChars(env, pin_java, pin);
 }
@@ -481,14 +520,22 @@ static void android_discovery_service_cb(ChiakiDiscoveryHost *hosts, size_t host
 
 	CHIAKI_LOGI(&global_log, "JNI Discovery Callback got %llu hosts", (unsigned long long)hosts_count);
 
-	JNIEnv *env = attach_thread_jni();
+	bool attached = false;
+	JNIEnv *env = attach_thread_jni(&attached);
 	if(!env)
 		return;
 
 	jobjectArray r = E->NewObjectArray(env, hosts_count, service->host_class, NULL);
+	if(!r)
+	{
+		detach_thread_jni(attached);
+		return;
+	}
 
 	for(size_t i=0; i<hosts_count; i++)
 	{
+		if(E->PushLocalFrame(env, 16) != 0)
+			break;
 		jobject state;
 		ChiakiDiscoveryHost *host = hosts + i;
 		switch(host->state)
@@ -517,20 +564,28 @@ static void android_discovery_service_cb(ChiakiDiscoveryHost *hosts, size_t host
 				jnistr_from_ascii(env, host->running_app_name));
 
 		E->SetObjectArrayElement(env, r, i, o);
+		E->PopLocalFrame(env, NULL);
 	}
 
 	E->CallVoidMethod(env, service->java_service, service->java_service_hosts_updated_meth, r);
+	E->DeleteLocalRef(env, r);
 
-	(*global_vm)->DetachCurrentThread(global_vm);
+	detach_thread_jni(attached);
 }
 
 static ChiakiErrorCode sockaddr_from_java(JNIEnv *env, jobject /*InetSocketAddress*/ sockaddr_obj, struct sockaddr **addr, size_t *addr_size)
 {
+	if(!sockaddr_obj)
+		return CHIAKI_ERR_INVALID_DATA;
 	jclass sockaddr_class = E->GetObjectClass(env, sockaddr_obj);
 	uint16_t port = (uint16_t)E->CallIntMethod(env, sockaddr_obj, E->GetMethodID(env, sockaddr_class, "getPort", "()I"));
 	jobject addr_obj = E->CallObjectMethod(env, sockaddr_obj, E->GetMethodID(env, sockaddr_class, "getAddress", "()Ljava/net/InetAddress;"));
+	if(!addr_obj)
+		return CHIAKI_ERR_INVALID_DATA;
 	jclass addr_class = E->GetObjectClass(env, addr_obj);
 	jbyteArray addr_byte_array = E->CallObjectMethod(env, addr_obj, E->GetMethodID(env, addr_class, "getAddress", "()[B"));
+	if(!addr_byte_array)
+		return CHIAKI_ERR_INVALID_DATA;
 	jsize addr_byte_array_len = E->GetArrayLength(env, addr_byte_array);
 
 	if(addr_byte_array_len == 4)
@@ -581,6 +636,7 @@ JNIEXPORT void JNICALL JNI_FCN(discoveryServiceCreate)(JNIEnv *env, jobject obj,
 		err = CHIAKI_ERR_MEMORY;
 		goto beach;
 	}
+	memset(service, 0, sizeof(*service));
 
 	jclass options_class = E->GetObjectClass(env, options_obj);
 
@@ -596,6 +652,8 @@ JNIEXPORT void JNICALL JNI_FCN(discoveryServiceCreate)(JNIEnv *env, jobject obj,
 	if(err != CHIAKI_ERR_SUCCESS)
 	{
 		CHIAKI_LOGE(&global_log, "Failed to get sockaddr from InetSocketAddress");
+		free(service);
+		service = NULL;
 		goto beach;
 	}
 
@@ -633,6 +691,7 @@ JNIEXPORT void JNICALL JNI_FCN(discoveryServiceCreate)(JNIEnv *env, jobject obj,
 		E->DeleteGlobalRef(env, service->host_state_ready);
 		E->DeleteGlobalRef(env, service->host_class);
 		free(service);
+		service = NULL;
 		goto beach;
 	}
 
@@ -658,8 +717,12 @@ JNIEXPORT void JNICALL JNI_FCN(discoveryServiceFree)(JNIEnv *env, jobject obj, j
 
 JNIEXPORT jint JNICALL JNI_FCN(discoveryServiceWakeup)(JNIEnv *env, jobject obj, jlong ptr, jstring host_string, jlong user_credential, jboolean ps5)
 {
+	if(!host_string)
+		return CHIAKI_ERR_INVALID_DATA;
 	AndroidDiscoveryService *service = (AndroidDiscoveryService *)ptr;
 	const char *host = E->GetStringUTFChars(env, host_string, NULL);
+	if(!host)
+		return CHIAKI_ERR_MEMORY;
 	ChiakiErrorCode r = chiaki_discovery_wakeup(&global_log, service ? &service->service.discovery : NULL, host, (uint64_t)user_credential, ps5);
 	E->ReleaseStringUTFChars(env, host_string, host);
 	return r;
@@ -695,9 +758,16 @@ static void android_chiaki_regist_cb(ChiakiRegistEvent *event, void *user)
 {
 	AndroidChiakiRegist *regist = user;
 
-	JNIEnv *env = attach_thread_jni();
+	bool attached = false;
+	JNIEnv *env = attach_thread_jni(&attached);
 	if(!env)
 		return;
+
+	if(E->PushLocalFrame(env, 24) != 0)
+	{
+		detach_thread_jni(attached);
+		return;
+	}
 
 	jobject java_event = NULL;
 	switch(event->type)
@@ -730,7 +800,8 @@ static void android_chiaki_regist_cb(ChiakiRegistEvent *event, void *user)
 	if(java_event)
 		E->CallVoidMethod(env, regist->java_regist, regist->java_regist_event_meth, java_event);
 
-	(*global_vm)->DetachCurrentThread(global_vm);
+	E->PopLocalFrame(env, NULL);
+	detach_thread_jni(attached);
 }
 
 static void android_chiaki_regist_fini_partial(JNIEnv *env, AndroidChiakiRegist *regist)
@@ -836,12 +907,16 @@ beach:
 JNIEXPORT void JNICALL JNI_FCN(registStop)(JNIEnv *env, jobject obj, jlong ptr)
 {
 	AndroidChiakiRegist *regist = (AndroidChiakiRegist *)ptr;
+	if(!regist)
+		return;
 	chiaki_regist_stop(&regist->regist);
 }
 
 JNIEXPORT void JNICALL JNI_FCN(registFree)(JNIEnv *env, jobject obj, jlong ptr)
 {
 	AndroidChiakiRegist *regist = (AndroidChiakiRegist *)ptr;
+	if(!regist)
+		return;
 	chiaki_regist_fini(&regist->regist);
 	android_chiaki_regist_fini_partial(env, regist);
 	free(regist);

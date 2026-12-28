@@ -2,13 +2,13 @@ package com.metallic.chiaki.session
 
 import android.content.Context
 import android.hardware.*
+import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.*
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleObserver
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.OnLifecycleEvent
 import com.metallic.chiaki.common.Preferences
 import com.metallic.chiaki.lib.ControllerState
 
@@ -17,6 +17,7 @@ class StreamInput(val context: Context, val preferences: Preferences)
 	var controllerStateChangedCallback: ((ControllerState) -> Unit)? = null
 	var toggleOnScreenControlsCallback: (() -> Unit)? = null
 	var toggleOnScreenTouchpadCallback: (() -> Unit)? = null
+	var inputDevicesChangedCallback: (() -> Unit)? = null
 
 	val controllerState: ControllerState get()
 	{
@@ -44,6 +45,8 @@ class StreamInput(val context: Context, val preferences: Preferences)
 	private val physicalDevices = mutableMapOf<String, PhysicalDeviceState>()
 	private val comboHandler = Handler(Looper.getMainLooper())
 	private val comboDelayMs = 65L
+	private val sensorMinDispatchIntervalMs = 8L
+	private var lastSensorDispatchMs = 0L
 	private val activeSpecialActions = mutableSetOf<String>()
 	var touchControllerState = ControllerState()
 		set(value)
@@ -94,39 +97,117 @@ class StreamInput(val context: Context, val preferences: Preferences)
 				}
 				else -> return
 			}
-			controllerStateUpdated()
+			val now = SystemClock.elapsedRealtime()
+			if(now - lastSensorDispatchMs >= sensorMinDispatchIntervalMs)
+			{
+				lastSensorDispatchMs = now
+				controllerStateUpdated()
+			}
 		}
 
 		override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {}
 	}
 
-	private val motionLifecycleObserver = object: LifecycleObserver {
-		@OnLifecycleEvent(Lifecycle.Event.ON_RESUME)
-		fun onResume()
+	private val inputDeviceListener = object: InputManager.InputDeviceListener {
+		override fun onInputDeviceAdded(deviceId: Int)
 		{
-			val samplingPeriodUs = 4000
-			val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-			listOfNotNull(
-				sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER),
-				sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE),
-				sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-			).forEach {
-				sensorManager.registerListener(sensorEventListener, it, samplingPeriodUs)
+			inputDevicesChangedCallback?.invoke()
+		}
+
+		override fun onInputDeviceChanged(deviceId: Int)
+		{
+			val device = InputDevice.getDevice(deviceId)
+			if(device != null)
+			{
+				val key = PhysicalControllerMappings.deviceKey(device)
+				physicalDevices[key]?.let {
+					it.device = device
+					it.mapping = PhysicalControllerMappings.loadProfile(context, key)
+				}
+			}
+			inputDevicesChangedCallback?.invoke()
+		}
+
+		override fun onInputDeviceRemoved(deviceId: Int)
+		{
+			val removedKeys = physicalDevices.filterValues { it.device?.id == deviceId }.keys.toList()
+			if(removedKeys.isNotEmpty())
+			{
+				removedKeys.forEach { key ->
+					physicalDevices.remove(key)?.let { state ->
+						state.pendingComboAtoms.values.forEach { comboHandler.removeCallbacks(it) }
+						state.pendingComboAtoms.clear()
+						state.readyComboAtoms.clear()
+						state.pressedKeys.clear()
+						state.axisValues.clear()
+					}
+				}
+				controllerStateUpdated()
+			}
+			inputDevicesChangedCallback?.invoke()
+		}
+	}
+
+	private val lifecycleObserver = object: DefaultLifecycleObserver {
+		override fun onResume(owner: LifecycleOwner)
+		{
+			physicalDevices.forEach { (key, state) ->
+				state.mapping = PhysicalControllerMappings.loadProfile(context, key)
+			}
+			val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
+			inputManager?.registerInputDeviceListener(inputDeviceListener, comboHandler)
+
+			if(preferences.motionEnabled)
+			{
+				val samplingPeriodUs = 10000
+				val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+				listOfNotNull(
+					sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER),
+					sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE),
+					sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+				).forEach {
+					sensorManager.registerListener(sensorEventListener, it, samplingPeriodUs)
+				}
 			}
 		}
 
-		@OnLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-		fun onPause()
+		override fun onPause(owner: LifecycleOwner)
 		{
-			val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-			sensorManager.unregisterListener(sensorEventListener)
+			val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
+			inputManager?.unregisterInputDeviceListener(inputDeviceListener)
+			if(preferences.motionEnabled)
+			{
+				val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+				sensorManager.unregisterListener(sensorEventListener)
+			}
+			clearPhysicalInputs()
 		}
+	}
+
+	private fun clearPhysicalInputs()
+	{
+		comboHandler.removeCallbacksAndMessages(null)
+		physicalDevices.values.forEach { state ->
+			state.pendingComboAtoms.clear()
+			state.readyComboAtoms.clear()
+			state.pressedKeys.clear()
+			state.axisValues.clear()
+		}
+		activeSpecialActions.clear()
+	}
+
+	fun cleanup()
+	{
+		val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
+		inputManager?.unregisterInputDeviceListener(inputDeviceListener)
+		val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+		sensorManager?.unregisterListener(sensorEventListener)
+		clearPhysicalInputs()
 	}
 
 	fun observe(lifecycleOwner: LifecycleOwner)
 	{
-		if(preferences.motionEnabled)
-			lifecycleOwner.lifecycle.addObserver(motionLifecycleObserver)
+		lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
 	}
 
 	private fun controllerStateUpdated()

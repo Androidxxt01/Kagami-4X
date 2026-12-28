@@ -118,7 +118,7 @@ class PsnLoginActivity : AppCompatActivity() {
             connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             connection.outputStream.use { it.write(form.toByteArray(Charsets.UTF_8)) }
             val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
-            val body = stream.bufferedReader().use { it.readText() }
+            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
             if (connection.responseCode !in 200..299) error("Token request HTTP ${connection.responseCode}: $body")
             return JSONObject(body)
         } finally { connection.disconnect() }
@@ -132,7 +132,7 @@ class PsnLoginActivity : AppCompatActivity() {
             connection.setRequestProperty("Authorization", "Basic " + android.util.Base64.encodeToString("$CLIENT_ID:$CLIENT_SECRET".toByteArray(), android.util.Base64.NO_WRAP))
             connection.setRequestProperty("Accept", "application/json")
             val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
-            val body = stream.bufferedReader().use { it.readText() }
+            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
             if (connection.responseCode !in 200..299) error("Account lookup HTTP ${connection.responseCode}: $body")
             return JSONObject(body)
         } finally { connection.disconnect() }

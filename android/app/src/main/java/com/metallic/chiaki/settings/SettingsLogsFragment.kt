@@ -64,6 +64,12 @@ class SettingsLogsFragment: AppCompatDialogFragment(), TitleFragment
 		ItemTouchHelper(itemTouchSwipeCallback).attachToRecyclerView(binding.logsRecyclerView)
 	}
 
+	override fun onDestroyView()
+	{
+		super.onDestroyView()
+		_binding = null
+	}
+
 	override fun getTitle(resources: Resources): String = resources.getString(R.string.preferences_logs_title)
 
 	private fun shareLogFile(file: LogFile)

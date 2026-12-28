@@ -11,7 +11,8 @@ import java.util.regex.Pattern
 
 val fileProviderAuthority = "com.metallic.chiaki.fileprovider"
 private const val baseDirName = "session_logs" // must be in sync with filepaths.xml
-private val dateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.US)
+private const val dateFormatPattern = "yyyy-MM-dd_HH-mm-ss-SSS"
+private fun newDateFormat() = SimpleDateFormat(dateFormatPattern, Locale.US)
 private const val filePrefix = "chiaki_session_"
 private const val filePostfix = ".log"
 private val fileRegex = Regex("$filePrefix(.*)$filePostfix")
@@ -20,7 +21,7 @@ private const val keepLogFilesCount = 5
 class LogFile private constructor(val logManager: LogManager, val filename: String)
 {
 	val date = fileRegex.matchEntire(filename)?.groupValues?.get(1)?.let {
-		dateFormat.parse(it)
+		newDateFormat().parse(it)
 	} ?: throw IllegalArgumentException()
 
 	val file get() = File(logManager.baseDir, filename)
@@ -55,7 +56,7 @@ class LogManager(context: Context)
 		}
 
 		val date = Date()
-		val filename = "$filePrefix${dateFormat.format(date)}$filePostfix"
+		val filename = "$filePrefix${newDateFormat().format(date)}$filePostfix"
 		return LogFile.fromFilename(this, filename)!!
 	}
 }

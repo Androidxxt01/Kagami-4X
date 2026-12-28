@@ -59,7 +59,7 @@ class TouchpadView @JvmOverloads constructor(
 	}
 	private val pointerTouches = mutableMapOf<Int, Touch>()
 
-	private val _controllerState = MutableStateFlow(state.copy())
+	private val _controllerState = MutableStateFlow(state.deepCopy())
 	val controllerState: StateFlow<ControllerState> get() = _controllerState.asStateFlow()
 
 	private var shortPressingTouches = listOf<Touch>()
@@ -84,6 +84,12 @@ class TouchpadView @JvmOverloads constructor(
 		isClickable = true
 	}
 
+	override fun onDetachedFromWindow()
+	{
+		super.onDetachedFromWindow()
+		cancelAllTouches()
+	}
+
 	override fun onDraw(canvas: Canvas)
 	{
 		super.onDraw(canvas)
@@ -94,13 +100,38 @@ class TouchpadView @JvmOverloads constructor(
 		drawable?.draw(canvas)
 	}
 
-	private fun touchX(event: MotionEvent, index: Int): UShort =
-		maxOf(0U.toUShort(), minOf((ControllerState.TOUCHPAD_WIDTH - 1u).toUShort(),
-			(ControllerState.TOUCHPAD_WIDTH.toFloat() * event.getX(index) / width.toFloat()).toUInt().toUShort()))
+	private fun touchX(event: MotionEvent, index: Int): UShort
+	{
+		if(width <= 0) return 0U
+		val x = event.getX(index).coerceIn(0.0f, width.toFloat())
+		return minOf((ControllerState.TOUCHPAD_WIDTH - 1u).toUShort(),
+			(ControllerState.TOUCHPAD_WIDTH.toFloat() * x / width.toFloat()).toInt().toUShort())
+	}
 
-	private fun touchY(event: MotionEvent, index: Int): UShort =
-		maxOf(0U.toUShort(), minOf((ControllerState.TOUCHPAD_HEIGHT - 1u).toUShort(),
-			(ControllerState.TOUCHPAD_HEIGHT.toFloat() * event.getY(index) / height.toFloat()).toUInt().toUShort()))
+	private fun touchY(event: MotionEvent, index: Int): UShort
+	{
+		if(height <= 0) return 0U
+		val y = event.getY(index).coerceIn(0.0f, height.toFloat())
+		return minOf((ControllerState.TOUCHPAD_HEIGHT - 1u).toUShort(),
+			(ControllerState.TOUCHPAD_HEIGHT.toFloat() * y / height.toFloat()).toInt().toUShort())
+	}
+
+	private fun cancelAllTouches()
+	{
+		pointerTouches.values.forEach {
+			removeCallbacks(it.startButtonHoldRunnable)
+			state.stopTouch(it.stateId)
+		}
+		pointerTouches.clear()
+		removeCallbacks(shortButtonPressLiftRunnable)
+		shortPressingTouches.forEach {
+			state.stopTouch(it.stateId)
+		}
+		shortPressingTouches = listOf()
+		buttonHeld = false
+		state.buttons = state.buttons and ControllerState.BUTTON_TOUCHPAD.inv()
+		triggerStateChanged()
+	}
 
 	override fun onTouchEvent(event: MotionEvent): Boolean
 	{
@@ -133,6 +164,9 @@ class TouchpadView @JvmOverloads constructor(
 					triggerStateChanged()
 				}
 			}
+			MotionEvent.ACTION_CANCEL -> {
+				cancelAllTouches()
+			}
 			MotionEvent.ACTION_MOVE -> {
 				val changed = pointerTouches.entries.fold(false) { acc, it ->
 					val index = event.findPointerIndex(it.key)
@@ -140,8 +174,8 @@ class TouchpadView @JvmOverloads constructor(
 						acc
 					else
 					{
-						it.value.onMove(event.getX(event.actionIndex), event.getY(event.actionIndex))
-						acc || state.setTouchPos(it.value.stateId, touchX(event, index), touchY(event, index))
+						it.value.onMove(event.getX(index), event.getY(index))
+						state.setTouchPos(it.value.stateId, touchX(event, index), touchY(event, index)) || acc
 					}
 				}
 				if(changed)
@@ -162,6 +196,6 @@ class TouchpadView @JvmOverloads constructor(
 	private fun triggerStateChanged()
 	{
 		invalidate()
-		_controllerState.value = state.copy()
+		_controllerState.value = state.deepCopy()
 	}
 }

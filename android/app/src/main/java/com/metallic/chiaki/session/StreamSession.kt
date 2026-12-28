@@ -10,6 +10,8 @@ import androidx.lifecycle.MutableLiveData
 import com.metallic.chiaki.common.LogManager
 import com.metallic.chiaki.lib.*
 
+import java.util.concurrent.Executors
+
 sealed class StreamState
 object StreamStateIdle: StreamState()
 object StreamStateConnecting: StreamState()
@@ -22,6 +24,8 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 {
 	var session: Session? = null
 		private set
+
+	private val disposeExecutor = Executors.newSingleThreadExecutor()
 
 	private val _state = MutableLiveData<StreamState>(StreamStateIdle)
 	val state: LiveData<StreamState> get() = _state
@@ -40,10 +44,18 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 
 	fun shutdown()
 	{
-		session?.stop()
-		session?.dispose()
+		val oldSession = session
 		session = null
 		_state.value = StreamStateIdle
+		if(oldSession != null)
+		{
+			oldSession.eventCallback = null
+			oldSession.setSurface(null)
+			oldSession.stop()
+			disposeExecutor.execute {
+				oldSession.dispose()
+			}
+		}
 		//surfaceTexture?.release()
 	}
 
