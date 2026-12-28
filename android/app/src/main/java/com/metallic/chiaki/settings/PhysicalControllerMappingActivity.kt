@@ -2,6 +2,8 @@
 
 package com.metallic.chiaki.settings
 
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
 import android.view.InputDevice
@@ -19,6 +21,10 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.metallic.chiaki.R
 import com.metallic.chiaki.session.PhysicalControllerMappings
 import com.metallic.chiaki.session.PhysicalInputBinding
@@ -52,44 +58,104 @@ class PhysicalControllerMappingActivity : AppCompatActivity()
 	private val capturedCombo = mutableListOf<PhysicalInputAtom>()
 	private val mappingButtons = mutableMapOf<String, Button>()
 
+	private fun color(resId: Int) = ContextCompat.getColor(this, resId)
+
+	private fun roundedSurface(fillRes: Int, strokeRes: Int, radiusDp: Int = 16) = GradientDrawable().apply {
+		shape = GradientDrawable.RECTANGLE
+		cornerRadius = dp(radiusDp).toFloat()
+		setColor(color(fillRes))
+		setStroke(dp(1), color(strokeRes))
+	}
+
+	private fun createPrimaryButton(label: String, onClick: () -> Unit): MaterialButton =
+		MaterialButton(this).apply {
+			text = label
+			cornerRadius = dp(12)
+			backgroundTintList = ColorStateList.valueOf(color(R.color.primary))
+			setTextColor(color(R.color.on_primary))
+			setOnClickListener { onClick() }
+		}
+
+	private fun createOutlinedButton(label: String, onClick: () -> Unit): MaterialButton =
+		MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+			text = label
+			cornerRadius = dp(12)
+			strokeWidth = dp(1)
+			strokeColor = ColorStateList.valueOf(color(R.color.ps_outline))
+			backgroundTintList = ColorStateList.valueOf(color(R.color.ps_surface_elevated))
+			setTextColor(color(R.color.text_primary))
+			setOnClickListener { onClick() }
+		}
+
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
 		super.onCreate(savedInstanceState)
 		val page = LinearLayout(this).apply {
 			orientation = LinearLayout.VERTICAL
-			setPadding(dp(16), dp(8), dp(16), dp(16))
+			setBackgroundColor(color(R.color.ps_background))
+			setPadding(dp(16), dp(12), dp(16), dp(16))
 		}
 		page.addView(TextView(this).apply {
 			text = getString(R.string.physical_mapping_title)
 			textSize = 22f
-			setPadding(0, dp(8), 0, dp(12))
+			setTextColor(color(R.color.text_primary))
+			setTypeface(null, android.graphics.Typeface.BOLD)
+			setPadding(0, dp(4), 0, dp(4))
 		}, matchWidth())
 		page.addView(TextView(this).apply {
 			text = getString(R.string.physical_mapping_instructions)
+			textSize = 13f
+			setTextColor(color(R.color.text_secondary))
+			setPadding(0, 0, 0, dp(12))
 		}, matchWidth())
-		profileSpinner = Spinner(this)
-		page.addView(profileSpinner, matchWidth())
-		page.addView(Button(this).apply {
-			text = getString(R.string.physical_mapping_profile_actions)
-			setOnClickListener { showProfileActions() }
-		}, matchWidth())
-		deviceSpinner = Spinner(this)
-		page.addView(deviceSpinner, matchWidth())
-		deviceStatus = TextView(this).apply { setPadding(0, dp(8), 0, dp(8)) }
-		page.addView(deviceStatus, matchWidth())
+
+		val controlsCard = MaterialCardView(this).apply {
+			radius = dp(18).toFloat()
+			cardElevation = 0f
+			setCardBackgroundColor(color(R.color.ps_surface))
+			strokeColor = color(R.color.ps_outline)
+			strokeWidth = dp(1)
+		}
+		val controlsCardInner = LinearLayout(this).apply {
+			orientation = LinearLayout.VERTICAL
+			setPadding(dp(14), dp(12), dp(14), dp(12))
+		}
+		profileSpinner = Spinner(this).apply {
+			background = roundedSurface(R.color.ps_surface_elevated, R.color.ps_outline_subtle, 12)
+			setPadding(dp(10), dp(8), dp(10), dp(8))
+		}
+		controlsCardInner.addView(profileSpinner, matchWidth(bottomMarginDp = 8))
+		controlsCardInner.addView(createOutlinedButton(getString(R.string.physical_mapping_profile_actions)) {
+			showProfileActions()
+		}, matchWidth(bottomMarginDp = 8))
+		deviceSpinner = Spinner(this).apply {
+			background = roundedSurface(R.color.ps_surface_elevated, R.color.ps_outline_subtle, 12)
+			setPadding(dp(10), dp(8), dp(10), dp(8))
+		}
+		controlsCardInner.addView(deviceSpinner, matchWidth(bottomMarginDp = 6))
+		deviceStatus = TextView(this).apply {
+			textSize = 13f
+			setTextColor(color(R.color.primary))
+			setPadding(dp(2), dp(2), dp(2), 0)
+		}
+		controlsCardInner.addView(deviceStatus, matchWidth())
+		controlsCard.addView(controlsCardInner, matchWidth())
+		page.addView(controlsCard, matchWidth(bottomMarginDp = 10))
 
 		setupLearningPanel()
-		page.addView(learningPanel, matchWidth())
+		page.addView(learningPanel, matchWidth(bottomMarginDp = 10))
 
 		val scrollView = ScrollView(this)
-		rowsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+		rowsContainer = LinearLayout(this).apply {
+			orientation = LinearLayout.VERTICAL
+			setPadding(0, dp(2), 0, dp(8))
+		}
 		scrollView.addView(rowsContainer)
 		page.addView(scrollView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-		page.addView(Button(this).apply {
-			text = getString(R.string.physical_mapping_restore_default)
-			setOnClickListener { restoreSelectedProfile() }
-		}, matchWidth())
+		page.addView(createOutlinedButton(getString(R.string.physical_mapping_restore_default)) {
+			restoreSelectedProfile()
+		}, matchWidth(topMarginDp = 8))
 		setContentView(page)
 		deviceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
 			override fun onNothingSelected(parent: AdapterView<*>?) { selectedDeviceId = null; renderRows() }
@@ -117,21 +183,22 @@ class PhysicalControllerMappingActivity : AppCompatActivity()
 	{
 		learningPanel = LinearLayout(this).apply {
 			orientation = LinearLayout.VERTICAL
-			setPadding(dp(12), dp(12), dp(12), dp(12))
-			setBackgroundColor(0x22FFFFFF.toInt())
+			setPadding(dp(14), dp(14), dp(14), dp(14))
+			background = roundedSurface(R.color.ps_surface_elevated, R.color.primary, 18)
 			visibility = View.GONE
 		}
 		learningTitle = TextView(this).apply {
 			textSize = 18f
+			setTextColor(color(R.color.text_primary))
 			setTypeface(null, android.graphics.Typeface.BOLD)
 		}
 		learningPanel.addView(learningTitle, matchWidth())
 
 		learningDiag = TextView(this).apply {
 			textSize = 12f
-			setTextColor(0xFF888888.toInt())
+			setTextColor(color(R.color.text_secondary))
 			text = "key=none"
-			setPadding(0, dp(2), 0, dp(4))
+			setPadding(0, dp(2), 0, dp(6))
 		}
 		learningPanel.addView(learningDiag, matchWidth())
 
@@ -139,74 +206,67 @@ class PhysicalControllerMappingActivity : AppCompatActivity()
 			orientation = LinearLayout.HORIZONTAL
 			setPadding(0, dp(4), 0, dp(4))
 		}
-		val btnSingleChoice = Button(this).apply {
-			text = getString(R.string.physical_mapping_single)
+		val btnSingleChoice = createPrimaryButton(getString(R.string.physical_mapping_single)) {
+			learningCombo = false
+			capturedCombo.clear()
+			learningTypeContainer.visibility = View.GONE
+			updateLearningPanelUI()
+		}.apply {
 			isFocusable = false
 			isFocusableInTouchMode = false
-			setOnClickListener {
-				learningCombo = false
-				capturedCombo.clear()
-				learningTypeContainer.visibility = View.GONE
-				updateLearningPanelUI()
-			}
 		}
-		val btnComboChoice = Button(this).apply {
-			text = getString(R.string.physical_mapping_combo)
+		val btnComboChoice = createOutlinedButton(getString(R.string.physical_mapping_combo)) {
+			learningCombo = true
+			capturedCombo.clear()
+			learningTypeContainer.visibility = View.GONE
+			updateLearningPanelUI()
+		}.apply {
 			isFocusable = false
 			isFocusableInTouchMode = false
-			setOnClickListener {
-				learningCombo = true
-				capturedCombo.clear()
-				learningTypeContainer.visibility = View.GONE
-				updateLearningPanelUI()
-			}
 		}
-		learningTypeContainer.addView(btnSingleChoice, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-		learningTypeContainer.addView(btnComboChoice, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+		learningTypeContainer.addView(btnSingleChoice, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+		learningTypeContainer.addView(btnComboChoice, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
 		learningPanel.addView(learningTypeContainer, matchWidth())
 
 		learningStatus = TextView(this).apply {
 			textSize = 14f
-			setPadding(0, dp(4), 0, dp(8))
+			setTextColor(color(R.color.text_primary))
+			setPadding(0, dp(6), 0, dp(10))
 		}
 		learningPanel.addView(learningStatus, matchWidth())
 
 		learningButtonsContainer = LinearLayout(this).apply {
 			orientation = LinearLayout.HORIZONTAL
 		}
-		btnRemoveLast = Button(this).apply {
-			text = getString(R.string.physical_mapping_combo_remove_last)
+		btnRemoveLast = createOutlinedButton(getString(R.string.physical_mapping_combo_remove_last)) {
+			if(capturedCombo.isNotEmpty()) capturedCombo.removeAt(capturedCombo.lastIndex)
+			updateLearningPanelUI()
+		}.apply {
 			isFocusable = false
 			isFocusableInTouchMode = false
-			setOnClickListener {
-				if(capturedCombo.isNotEmpty()) capturedCombo.removeAt(capturedCombo.lastIndex)
-				updateLearningPanelUI()
-			}
 		}
-		btnRedo = Button(this).apply {
-			text = getString(R.string.physical_mapping_combo_redo)
+		btnRedo = createOutlinedButton(getString(R.string.physical_mapping_combo_redo)) {
+			capturedCombo.clear()
+			updateLearningPanelUI()
+		}.apply {
 			isFocusable = false
 			isFocusableInTouchMode = false
-			setOnClickListener {
-				capturedCombo.clear()
-				updateLearningPanelUI()
-			}
 		}
-		btnConfirm = Button(this).apply {
-			text = getString(R.string.physical_mapping_combo_confirm)
+		btnConfirm = createPrimaryButton(getString(R.string.physical_mapping_combo_confirm)) {
+			confirmCombo()
+		}.apply {
 			isFocusable = false
 			isFocusableInTouchMode = false
-			setOnClickListener { confirmCombo() }
 		}
-		btnCancel = Button(this).apply {
-			text = getString(android.R.string.cancel)
+		btnCancel = createOutlinedButton(getString(android.R.string.cancel)) {
+			cancelLearning()
+		}.apply {
 			isFocusable = false
 			isFocusableInTouchMode = false
-			setOnClickListener { cancelLearning() }
 		}
-		learningButtonsContainer.addView(btnRemoveLast, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-		learningButtonsContainer.addView(btnRedo, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-		learningButtonsContainer.addView(btnConfirm, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+		learningButtonsContainer.addView(btnRemoveLast, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+		learningButtonsContainer.addView(btnRedo, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+		learningButtonsContainer.addView(btnConfirm, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
 		learningButtonsContainer.addView(btnCancel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 		learningPanel.addView(learningButtonsContainer, matchWidth())
 	}
@@ -267,19 +327,28 @@ class PhysicalControllerMappingActivity : AppCompatActivity()
 			val row = LinearLayout(this).apply {
 				orientation = LinearLayout.HORIZONTAL
 				gravity = android.view.Gravity.CENTER_VERTICAL
-				setPadding(0, dp(3), 0, dp(3))
+				background = roundedSurface(R.color.ps_surface, R.color.ps_outline_subtle, 14)
+				setPadding(dp(14), dp(8), dp(10), dp(8))
 			}
 			row.addView(TextView(this).apply {
 				text = getString(target.title)
+				textSize = 15f
+				setTextColor(color(R.color.text_primary))
 			}, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-			val mapButton = Button(this).apply {
+			val bound = profile[target.id] != null
+			val mapButton = createOutlinedButton(PhysicalControllerMappings.bindingLabel(this@PhysicalControllerMappingActivity, profile[target.id])) {
+				startLearning(target)
+			}.apply {
 				isEnabled = device != null
-				text = PhysicalControllerMappings.bindingLabel(this@PhysicalControllerMappingActivity, profile[target.id])
-				setOnClickListener { startLearning(target) }
+				if(bound)
+				{
+					strokeColor = ColorStateList.valueOf(color(R.color.primary))
+					setTextColor(color(R.color.primary))
+				}
 			}
 			mappingButtons[target.id] = mapButton
 			row.addView(mapButton)
-			rowsContainer.addView(row, matchWidth())
+			rowsContainer.addView(row, matchWidth(bottomMarginDp = 6))
 		}
 	}
 
@@ -601,6 +670,10 @@ class PhysicalControllerMappingActivity : AppCompatActivity()
 		return moved?.let { PhysicalInputBinding(axis = it.first) }
 	}
 
-	private fun matchWidth() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+	private fun matchWidth(topMarginDp: Int = 0, bottomMarginDp: Int = 0) =
+		LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+			topMargin = dp(topMarginDp)
+			bottomMargin = dp(bottomMarginDp)
+		}
 	private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }

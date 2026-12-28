@@ -1,115 +1,154 @@
 <?xml version="1.0" encoding="utf-8"?>
-
-<androidx.cardview.widget.CardView
+<com.google.android.material.card.MaterialCardView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="250dp"
-    app:cardCornerRadius="4dp"
-    android:layout_marginTop="8dp"
-    android:layout_marginLeft="8dp"
-    android:layout_marginRight="8dp"
-    android:layout_marginBottom="0dp"
-    android:elevation="8dp"
-    android:foreground="?android:attr/selectableItemBackground">
-
-    <FrameLayout
-        android:id="@+id/discoveredIndicatorLayout"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="left|top" >
-        <ImageView
-            android:layout_width="72dp"
-            android:layout_height="72dp"
-            android:src="@drawable/ic_triangle"/>
-        <ImageView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:src="@drawable/ic_discovered_on_secondary"
-            android:layout_gravity="left|top"
-            android:layout_margin="8dp" />
-    </FrameLayout>
-
+    android:layout_height="wrap_content"
+    android:layout_marginTop="6dp"
+    android:layout_marginBottom="6dp"
+    app:cardBackgroundColor="@color/ps_surface"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="0dp"
+    app:strokeColor="@color/ps_outline"
+    app:strokeWidth="1dp"
+    app:rippleColor="@color/primary_container"
+    android:clickable="true"
+    android:focusable="true">
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:padding="8dp">
+        android:layout_height="wrap_content"
+        android:padding="16dp">
 
-        <androidx.appcompat.widget.AppCompatImageButton
-            android:id="@+id/menuButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:src="@drawable/ic_overflow"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintRight_toRightOf="parent"
-            android:padding="4dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"/>
+        <FrameLayout
+            android:id="@+id/consoleIconContainer"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:background="@drawable/bg_icon_badge"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <ImageView
+                android:id="@+id/stateIndicatorImageView"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_gravity="center"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_console_ps5" />
+        </FrameLayout>
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/nameTextView"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-condensed-medium"
-            app:layout_constraintTop_toTopOf="parent"
-            tools:text="Name"
-            android:textSize="32sp"
-            android:gravity="center"
-            android:textColor="?attr/colorOnSurface"/>
-
-        <androidx.appcompat.widget.AppCompatTextView
-            android:id="@+id/hostTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-condensed-medium"
-            app:layout_constraintTop_toBottomOf="@id/nameTextView"
-            tools:text="Address: Host"
-            android:textSize="16sp"
-            android:gravity="center"
-            android:textColor="?attr/colorOnSurface"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="8dp"
+            android:textColor="@color/text_primary"
+            android:textSize="19sp"
+            android:textStyle="bold"
             android:maxLines="1"
-            android:ellipsize="end"/>
+            android:ellipsize="end"
+            app:layout_constraintStart_toEndOf="@id/consoleIconContainer"
+            app:layout_constraintEnd_toStartOf="@id/menuButton"
+            app:layout_constraintTop_toTopOf="@id/consoleIconContainer"
+            tools:text="PS4 Pro Sala" />
+
+        <LinearLayout
+            android:id="@+id/badgesRow"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginEnd="8dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            app:layout_constraintStart_toEndOf="@id/consoleIconContainer"
+            app:layout_constraintEnd_toStartOf="@id/menuButton"
+            app:layout_constraintTop_toBottomOf="@id/nameTextView">
+
+            <LinearLayout
+                android:id="@+id/discoveredIndicatorLayout"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_status_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="3dp">
+
+                <ImageView
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:src="@drawable/ic_discovered_on_secondary"
+                    app:tint="@color/on_primary_container" />
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/statusBadgeTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:textColor="@color/on_primary_container"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    tools:text="LAN" />
+            </LinearLayout>
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/hostTextView"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                tools:text="192.168.1.50" />
+        </LinearLayout>
+
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/menuButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:src="@drawable/ic_overflow"
+            android:padding="8dp"
+            android:tint="@color/text_secondary"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/idTextView"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-condensed-medium"
-            app:layout_constraintTop_toBottomOf="@id/hostTextView"
-            tools:text="ID: C0FFEE1337"
-            android:textSize="16sp"
-            android:gravity="center"
-            android:textColor="?attr/colorOnSurface"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp"
             android:maxLines="1"
-            android:ellipsize="end"/>
-
-        <ImageView
-            android:id="@+id/stateIndicatorImageView"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:src="@drawable/ic_console_ps5"
-            app:layout_constraintTop_toBottomOf="@id/idTextView"
-            app:layout_constraintBottom_toTopOf="@id/bottomInfoTextView"
-            android:layout_marginLeft="32dp"
-            android:layout_marginRight="32dp"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="4dp"/>
+            android:ellipsize="end"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/consoleIconContainer"
+            tools:text="ID: C0FFEE1337 (Registrado)" />
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/bottomInfoTextView"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="16sp"
-            android:fontFamily="sans-serif-condensed-light"
-            android:gravity="center"
-            tools:text="App: Persona 5\nTitle ID: 1337"
-            app:layout_constraintBottom_toBottomOf="parent"
-            android:layout_marginBottom="8dp"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/secondary"
+            android:textSize="13sp"
             android:maxLines="2"
-            android:ellipsize="end"/>
+            android:ellipsize="end"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/idTextView"
+            app:layout_constraintBottom_toBottomOf="parent"
+            tools:text="App: Bloodborne (CUSA00900)" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-</androidx.cardview.widget.CardView>
+</com.google.android.material.card.MaterialCardView>

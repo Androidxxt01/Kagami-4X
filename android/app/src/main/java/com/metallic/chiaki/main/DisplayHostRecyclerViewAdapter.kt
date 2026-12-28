@@ -58,23 +58,41 @@ class DisplayHostRecyclerViewAdapter(
 			it.nameTextView.text = host.name
 			it.hostTextView.text = context.getString(R.string.display_host_host, host.host)
 			val id = host.id
-			it.idTextView.text =
-				if(id != null)
-					context.getString(
-						if(host.isRegistered)
-							R.string.display_host_id_registered
-						else
-							R.string.display_host_id_unregistered,
-						id)
-				else
-					""
-			it.bottomInfoTextView.text = (host as? DiscoveredDisplayHost)?.discoveredHost?.let { discoveredHost ->
+			if(id != null)
+			{
+				it.idTextView.isVisible = true
+				it.idTextView.text = context.getString(
+					if(host.isRegistered)
+						R.string.display_host_id_registered
+					else
+						R.string.display_host_id_unregistered,
+					id)
+			}
+			else
+			{
+				it.idTextView.isGone = true
+				it.idTextView.text = ""
+			}
+			val appInfo = (host as? DiscoveredDisplayHost)?.discoveredHost?.let { discoveredHost ->
 				if(discoveredHost.runningAppName != null || discoveredHost.runningAppTitleid != null)
 					context.getString(R.string.display_host_app_title_id, discoveredHost.runningAppName ?: "", discoveredHost.runningAppTitleid ?: "")
 				else
 					""
 			} ?: ""
+			it.bottomInfoTextView.text = appInfo
+			it.bottomInfoTextView.isVisible = appInfo.isNotEmpty()
 			it.discoveredIndicatorLayout.visibility = if(host is DiscoveredDisplayHost) View.VISIBLE else View.GONE
+			if(host is DiscoveredDisplayHost)
+			{
+				val (badgeText, badgeColorRes) = when(host.discoveredHost.state)
+				{
+					DiscoveryHost.State.READY -> "ONLINE" to R.color.status_ready
+					DiscoveryHost.State.STANDBY -> "STANDBY" to R.color.status_standby
+					else -> "LAN" to R.color.on_primary_container
+				}
+				it.statusBadgeTextView.text = badgeText
+				it.statusBadgeTextView.setTextColor(androidx.core.content.ContextCompat.getColor(context, badgeColorRes))
+			}
 			it.stateIndicatorImageView.setImageResource(
 				when
 				{

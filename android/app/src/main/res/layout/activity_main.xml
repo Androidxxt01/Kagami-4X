@@ -5,13 +5,17 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/ps_background"
     android:clipChildren="false">
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/hostsRecyclerView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:paddingBottom="96dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="104dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
         android:clipToPadding="false"
         android:clipChildren="false"
         app:layout_behavior="@string/appbar_scrolling_view_behavior"/>
@@ -22,30 +26,31 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:orientation="vertical"
-        android:gravity="center_horizontal">
-        <ImageView
-            android:id="@+id/emptyInfoImageView"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:src="@drawable/ic_discover_off"
-            app:layout_constraintLeft_toLeftOf="parent"
-            app:layout_constraintRight_toRightOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintBottom_toTopOf="@id/emptyInfoTextView"
-            app:layout_constraintVertical_chainStyle="packed"
-            android:alpha="0.5"/>
+        android:gravity="center_horizontal"
+        android:padding="24dp">
+
+        <FrameLayout
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:background="@drawable/bg_icon_badge">
+            <ImageView
+                android:id="@+id/emptyInfoImageView"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_discover_off"
+                app:tint="@color/primary" />
+        </FrameLayout>
 
         <com.google.android.material.textview.MaterialTextView
             android:id="@+id/emptyInfoTextView"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:fontFamily="sans-serif-condensed"
+            android:layout_marginTop="16dp"
             android:text="@string/display_hosts_empty_discovery_off_info"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintLeft_toLeftOf="parent"
-            app:layout_constraintRight_toRightOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/emptyInfoImageView"
+            android:textColor="@color/text_secondary"
+            android:textSize="15sp"
+            android:lineSpacingExtra="4dp"
             android:gravity="center_horizontal"
             android:maxWidth="300dp"/>
     </LinearLayout>
@@ -54,9 +59,10 @@
         android:id="@+id/floatingActionButtonDialBackground"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#44000000"
+        android:background="#AA050810"
         android:visibility="gone"
         android:clickable="true"
+        android:focusable="true"
         app:layout_behavior=".main.FloatingActionButtonBackgroundBehavior"/>
 
     <LinearLayout
@@ -66,11 +72,11 @@
         app:layout_anchor="@id/floatingActionButton"
         app:layout_anchorGravity="top|end"
         android:orientation="vertical"
-        android:layout_marginRight="20dp"
+        android:layout_marginEnd="20dp"
         android:layout_height="wrap_content"
         android:layout_width="wrap_content"
         app:layout_behavior=".main.FloatingActionButtonSpeedDialBehavior"
-        android:gravity="right"
+        android:gravity="end"
         android:clipChildren="false">
 
         <LinearLayout
@@ -78,19 +84,18 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:layout_marginTop="16dp"
-            android:layout_marginBottom="16dp">
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/registerLabelButton"
                 style="@style/AppTheme.FloatingActionButtonSpeedDial"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="16dp"
+                android:layout_marginEnd="12dp"
                 android:text="@string/action_register"
                 android:textStyle="bold"
-                app:rippleColor="@color/floating_action_button_speed_dial_tint"
-                app:cornerRadius="8dp" />
+                app:cornerRadius="14dp" />
 
             <com.google.android.material.floatingactionbutton.FloatingActionButton
                 android:id="@+id/registerButton"
@@ -98,7 +103,8 @@
                 android:layout_height="wrap_content"
                 android:src="@drawable/ic_register"
                 app:fabSize="mini"
-                style="@style/AppTheme.FloatingActionButtonSpeedDial" />
+                app:backgroundTint="@color/ps_surface_elevated"
+                app:tint="@color/primary" />
         </LinearLayout>
 
         <LinearLayout
@@ -113,11 +119,10 @@
                 style="@style/AppTheme.FloatingActionButtonSpeedDial"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="16dp"
+                android:layout_marginEnd="12dp"
                 android:text="@string/action_add_manual"
                 android:textStyle="bold"
-                app:rippleColor="@color/floating_action_button_speed_dial_tint"
-                app:cornerRadius="8dp" />
+                app:cornerRadius="14dp" />
 
             <com.google.android.material.floatingactionbutton.FloatingActionButton
                 android:id="@+id/addManualButton"
@@ -125,7 +130,8 @@
                 android:layout_height="wrap_content"
                 android:src="@drawable/ic_add"
                 app:fabSize="mini"
-                style="@style/AppTheme.FloatingActionButtonSpeedDial" />
+                app:backgroundTint="@color/ps_surface_elevated"
+                app:tint="@color/primary" />
         </LinearLayout>
 
     </LinearLayout>
@@ -135,31 +141,36 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         app:srcCompat="@drawable/selector_add_fab"
-        android:layout_margin="16dp"
+        app:backgroundTint="@color/primary"
+        app:tint="@color/on_primary"
+        android:layout_margin="20dp"
         android:layout_gravity="bottom|end"
         app:fabSize="normal" />
-
 
     <com.google.android.material.appbar.AppBarLayout
         android:id="@+id/appBarLayout"
         android:layout_height="wrap_content"
-        android:layout_width="match_parent">
+        android:layout_width="match_parent"
+        android:background="@color/ps_background"
+        app:elevation="0dp"
+        app:liftOnScroll="true">
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar"
             android:layout_height="wrap_content"
             android:layout_width="match_parent"
-            android:background="?attr/colorPrimarySurface"
+            android:background="@color/ps_background"
             app:layout_scrollFlags="scroll|enterAlways"
             android:theme="@style/AppTheme.Toolbar">
 
             <androidx.appcompat.widget.AppCompatTextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:fontFamily="sans-serif-condensed"
+                android:layout_gravity="start|center_vertical"
                 android:text="@string/title_main"
-                android:textColor="?attr/colorOnPrimary"
-                android:textSize="20dp" />
+                android:textColor="@color/text_primary"
+                android:textStyle="bold"
+                android:letterSpacing="0.02"
+                android:textSize="22sp" />
 
         </com.google.android.material.appbar.MaterialToolbar>
     </com.google.android.material.appbar.AppBarLayout>
