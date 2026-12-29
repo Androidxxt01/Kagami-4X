@@ -139,4 +139,15 @@
             app:title="@string/preferences_import_settings_title"
             app:icon="@drawable/ic_import"/>
     </PreferenceCategory>
+
+    <PreferenceCategory
+        app:key="category_about"
+        app:title="@string/preferences_category_title_about">
+        <Preference
+            app:key="about"
+            app:title="@string/preferences_about_title"
+            app:summary="@string/preferences_about_summary"
+            app:fragment="com.metallic.chiaki.settings.SettingsAboutFragment"
+            app:icon="@drawable/ic_info"/>
+    </PreferenceCategory>
 </PreferenceScreen>

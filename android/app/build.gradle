@@ -25,11 +25,11 @@ android {
     ndkVersion "28.2.13676358"
 
     defaultConfig {
-        applicationId "com.metallic.chiaki"
+        applicationId "com.kagami4x.app"
         minSdk 24
         targetSdk 35
         versionCode 12
-        versionName chiakiVersion
+        versionName "1.0.0"
         def abiFiltersProp = project.findProperty("chiakiAbiFilters")?.toString()?.trim()
         if (abiFiltersProp) {
             ndk {

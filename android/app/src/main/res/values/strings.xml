@@ -179,6 +179,20 @@
     <string name="stream_audio_mute_content_description">Mute or unmute audio</string>
     <string name="stream_stats_overlay_content_description">Toggle performance stats overlay</string>
     <string name="stream_stats_format">%1$dx%2$d • %3$s • %4$.0f fps • %5$.1f Mbps • %6$d lost</string>
+    <string name="preferences_category_title_about">About</string>
+    <string name="preferences_about_title">About Kagami 4X</string>
+    <string name="preferences_about_summary">Version, open-source credits, and license</string>
+    <string name="about_version_format">Version %1$s (%2$d)</string>
+    <string name="about_description">Low-latency Remote Play client for PlayStation 4 and PlayStation 5, featuring hardware low-latency decoding, live performance telemetry, dual-motor gamepad rumble, and customizable touch/physical controls.</string>
+    <string name="about_source_code_button">Source Code on GitHub</string>
+    <string name="about_credits_title">Credits</string>
+    <string name="about_credits_body">Built upon the Chiaki open-source Remote Play project (chiaki-lib) and powered by Android NDK, Oboe audio, and Material 3.</string>
+    <string name="about_license_title">License</string>
+    <string name="about_license_body">Kagami 4X is free and open-source software licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only with OpenSSL exception).</string>
+    <string name="about_license_button">View License Details</string>
+    <string name="about_license_dialog_body">This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3 only, with the OpenSSL exception.\n\nSource code must remain publicly available under the same license.</string>
+    <string name="about_license_open_web">Open AGPL-3.0</string>
+    <string name="about_disclaimer">Independent open-source application. Not affiliated with, endorsed by, or associated with Sony Interactive Entertainment Inc.</string>
 
     <!-- Don't localize these -->
     <string name="preferences_discovery_enabled_key">discovery_enabled</string>

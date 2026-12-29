@@ -47,6 +47,14 @@ class SettingsActivity: AppCompatActivity(), PreferenceFragmentCompat.OnPreferen
 			replaceFragment(SettingsTouchControlsFragment(), true)
 			true
 		}
+		SettingsLogsFragment::class.java.canonicalName -> {
+			replaceFragment(SettingsLogsFragment(), true)
+			true
+		}
+		SettingsAboutFragment::class.java.canonicalName -> {
+			replaceFragment(SettingsAboutFragment(), true)
+			true
+		}
 		else -> false
 	}
 

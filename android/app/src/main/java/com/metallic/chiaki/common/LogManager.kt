@@ -9,7 +9,7 @@ import java.text.SimpleDateFormat
 import java.util.*
 import java.util.regex.Pattern
 
-val fileProviderAuthority = "com.metallic.chiaki.fileprovider"
+fun fileProviderAuthority(context: Context) = "${context.packageName}.fileprovider"
 private const val baseDirName = "session_logs" // must be in sync with filepaths.xml
 private const val dateFormatPattern = "yyyy-MM-dd_HH-mm-ss-SSS"
 private fun newDateFormat() = SimpleDateFormat(dateFormatPattern, Locale.US)
