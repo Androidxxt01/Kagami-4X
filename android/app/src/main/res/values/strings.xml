@@ -193,6 +193,18 @@
     <string name="about_license_dialog_body">This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3 only, with the OpenSSL exception.\n\nSource code must remain publicly available under the same license.</string>
     <string name="about_license_open_web">Open AGPL-3.0</string>
     <string name="about_disclaimer">Independent open-source application. Not affiliated with, endorsed by, or associated with Sony Interactive Entertainment Inc.</string>
+    <string name="preferences_category_title_stream_remote">Stream (Remote / Internet)</string>
+    <string name="alert_message_import_prefs">App preferences &amp; controller layouts: %d entries</string>
+    <string name="action_psn_remote_play">PSN Remote Play (Internet)</string>
+    <string name="psn_remote_play_title">Remote Play via PSN</string>
+    <string name="psn_remote_play_login_prompt">Sign in with your PlayStation Network account to connect to your PS4 or PS5 from outside your local network.</string>
+    <string name="psn_remote_play_loading">Fetching consoles from PlayStation Network…</string>
+    <string name="psn_remote_play_error">Could not reach PlayStation Network or your session expired. Please sign in again.</string>
+    <string name="psn_remote_play_no_devices">No PS4 or PS5 consoles with Remote Play were found on this PSN account.</string>
+    <string name="psn_remote_play_select_console">Select console to connect</string>
+    <string name="psn_remote_play_enabled">Remote Play ON</string>
+    <string name="psn_remote_play_disabled">Remote Play OFF</string>
+    <string name="psn_remote_play_logged_out">Signed out of PlayStation Network</string>
 
     <!-- Don't localize these -->
     <string name="preferences_discovery_enabled_key">discovery_enabled</string>
@@ -219,4 +231,8 @@
     <string name="preferences_fps_key">stream_fps</string>
     <string name="preferences_bitrate_key">stream_bitrate</string>
     <string name="preferences_codec_key">stream_codec</string>
+    <string name="preferences_remote_resolution_key">stream_remote_resolution</string>
+    <string name="preferences_remote_fps_key">stream_remote_fps</string>
+    <string name="preferences_remote_bitrate_key">stream_remote_bitrate</string>
+    <string name="preferences_remote_codec_key">stream_remote_codec</string>
 </resources>

@@ -52,6 +52,10 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 		preferences.fpsKey -> preferences.fps.value
 		preferences.bitrateKey -> preferences.bitrate?.toString() ?: ""
 		preferences.codecKey -> preferences.codec.value
+		preferences.remoteResolutionKey -> preferences.remoteResolution.value
+		preferences.remoteFpsKey -> preferences.remoteFps.value
+		preferences.remoteBitrateKey -> preferences.remoteBitrate?.toString() ?: ""
+		preferences.remoteCodecKey -> preferences.remoteCodec.value
 		preferences.onScreenControlsGamepadModeKey -> preferences.onScreenControlsGamepadMode
 		preferences.rumbleIntensityKey -> preferences.rumbleIntensity.toString()
 		preferences.analogDeadzoneKey -> preferences.analogDeadzone.toString()
@@ -78,6 +82,22 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 			{
 				val codec = Preferences.Codec.values().firstOrNull { it.value == value } ?: return
 				preferences.codec = codec
+			}
+			preferences.remoteResolutionKey ->
+			{
+				val resolution = Preferences.Resolution.values().firstOrNull { it.value == value } ?: return
+				preferences.remoteResolution = resolution
+			}
+			preferences.remoteFpsKey ->
+			{
+				val fps = Preferences.FPS.values().firstOrNull { it.value == value } ?: return
+				preferences.remoteFps = fps
+			}
+			preferences.remoteBitrateKey -> preferences.remoteBitrate = value?.toIntOrNull()
+			preferences.remoteCodecKey ->
+			{
+				val codec = Preferences.Codec.values().firstOrNull { it.value == value } ?: return
+				preferences.remoteCodec = codec
 			}
 			preferences.onScreenControlsGamepadModeKey -> preferences.onScreenControlsGamepadMode = value ?: "always"
 			preferences.rumbleIntensityKey -> value?.toIntOrNull()?.let { preferences.rumbleIntensity = it }
@@ -132,6 +152,37 @@ class SettingsFragment: PreferenceFragmentCompat(), TitleFragment
 		})
 
 		preferenceScreen.findPreference<ListPreference>(getString(R.string.preferences_codec_key))?.let {
+			it.entryValues = Preferences.codecAll.map { codec -> codec.value }.toTypedArray()
+			it.entries = Preferences.codecAll.map { codec -> getString(codec.title) }.toTypedArray()
+		}
+
+		preferenceScreen.findPreference<ListPreference>(getString(R.string.preferences_remote_resolution_key))?.let {
+			it.entryValues = Preferences.resolutionAll.map { res -> res.value }.toTypedArray()
+			it.entries = Preferences.resolutionAll.map { res -> getString(res.title) }.toTypedArray()
+		}
+
+		preferenceScreen.findPreference<ListPreference>(getString(R.string.preferences_remote_fps_key))?.let {
+			it.entryValues = Preferences.fpsAll.map { fps -> fps.value }.toTypedArray()
+			it.entries = Preferences.fpsAll.map { fps -> getString(fps.title) }.toTypedArray()
+		}
+
+		val remoteBitratePreference = preferenceScreen.findPreference<EditTextPreference>(getString(R.string.preferences_remote_bitrate_key))
+		val remoteBitrateSummaryProvider = Preference.SummaryProvider<EditTextPreference> {
+			preferences.remoteBitrate?.toString() ?: getString(R.string.preferences_bitrate_auto, preferences.remoteBitrateAuto)
+		}
+		remoteBitratePreference?.let {
+			it.summaryProvider = remoteBitrateSummaryProvider
+			it.setOnBindEditTextListener { editText ->
+				editText.hint = getString(R.string.preferences_bitrate_auto, preferences.remoteBitrateAuto)
+				editText.inputType = InputType.TYPE_CLASS_NUMBER
+				editText.setText(preferences.remoteBitrate?.toString() ?: "")
+			}
+		}
+		viewModel.remoteBitrateAuto.observe(this, Observer {
+			remoteBitratePreference?.summaryProvider = remoteBitrateSummaryProvider
+		})
+
+		preferenceScreen.findPreference<ListPreference>(getString(R.string.preferences_remote_codec_key))?.let {
 			it.entryValues = Preferences.codecAll.map { codec -> codec.value }.toTypedArray()
 			it.entries = Preferences.codecAll.map { codec -> getString(codec.title) }.toTypedArray()
 		}

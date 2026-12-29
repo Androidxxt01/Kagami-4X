@@ -9,6 +9,7 @@ import com.metallic.chiaki.common.LogManager
 import com.metallic.chiaki.session.StreamSession
 import com.metallic.chiaki.common.Preferences
 import com.metallic.chiaki.lib.*
+import com.metallic.chiaki.regist.PsnAccount
 import com.metallic.chiaki.session.StreamInput
 
 class StreamViewModel(val application: Application, val connectInfo: ConnectInfo): ViewModel()
@@ -23,7 +24,8 @@ class StreamViewModel(val application: Application, val connectInfo: ConnectInfo
 		preferences.logVerbose,
 		input,
 		lowLatency = preferences.lowLatencyEnabled,
-		initialAudioVolume = preferences.audioVolume / 100.0f
+		initialAudioVolume = preferences.audioVolume / 100.0f,
+		psnTokenProvider = { PsnAccount.refreshAccessToken(application) }
 	)
 
 	private var _onScreenControlsEnabled = MutableLiveData<Boolean>(preferences.onScreenControlsEnabled)

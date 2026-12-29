@@ -47,13 +47,35 @@ class Preferences(context: Context)
 		val fpsAll = FPS.values()
 		val codecDefault = Codec.CODEC_H265
 		val codecAll = Codec.values()
+		val remoteResolutionDefault = Resolution.RES_720P
+		val remoteFpsDefault = FPS.FPS_30
+		val remoteCodecDefault = Codec.CODEC_H265
+
+		fun isLocalHostAddress(host: String): Boolean
+		{
+			val h = host.trim().lowercase()
+			if(h == "localhost" || h == "127.0.0.1" || h == "::1" || h.endsWith(".local"))
+				return true
+			if(h.startsWith("10.") || h.startsWith("192.168.") || h.startsWith("169.254."))
+				return true
+			if(h.startsWith("172."))
+			{
+				val secondOctet = h.removePrefix("172.").substringBefore('.').toIntOrNull()
+				if(secondOctet != null && secondOctet in 16..31)
+					return true
+			}
+			if(h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd"))
+				return true
+			return false
+		}
 	}
 
 	private val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
 	private val sharedPreferenceChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
 		when(key)
 		{
-			resolutionKey -> _bitrateAutoFlow.value = bitrateAuto
+			resolutionKey, fpsKey -> _bitrateAutoFlow.value = bitrateAuto
+			remoteResolutionKey, remoteFpsKey -> _remoteBitrateAutoFlow.value = remoteBitrateAuto
 		}
 	}.also { sharedPreferences.registerOnSharedPreferenceChangeListener(it) }
 
@@ -162,6 +184,44 @@ class Preferences(context: Context)
 	private val videoProfileDefaultBitrate get() = ConnectVideoProfile.preset(resolution.preset, fps.preset, codec.codec)
 	val videoProfile get() = videoProfileDefaultBitrate.let {
 		val bitrate = bitrate
+		if(bitrate == null)
+			it
+		else
+			it.copy(bitrate = bitrate)
+	}
+
+	val remoteResolutionKey get() = resources.getString(R.string.preferences_remote_resolution_key)
+	var remoteResolution
+		get() = sharedPreferences.getString(remoteResolutionKey, remoteResolutionDefault.value)?.let { value ->
+			Resolution.values().firstOrNull { it.value == value }
+		} ?: remoteResolutionDefault
+		set(value) { sharedPreferences.edit().putString(remoteResolutionKey, value.value).apply() }
+
+	val remoteFpsKey get() = resources.getString(R.string.preferences_remote_fps_key)
+	var remoteFps
+		get() = sharedPreferences.getString(remoteFpsKey, remoteFpsDefault.value)?.let { value ->
+			FPS.values().firstOrNull { it.value == value }
+		} ?: remoteFpsDefault
+		set(value) { sharedPreferences.edit().putString(remoteFpsKey, value.value).apply() }
+
+	val remoteBitrateKey get() = resources.getString(R.string.preferences_remote_bitrate_key)
+	var remoteBitrate
+		get() = sharedPreferences.getInt(remoteBitrateKey, 0).let { if(it == 0) null else validateBitrate(it) }
+		set(value) { sharedPreferences.edit().putInt(remoteBitrateKey, if(value != null) validateBitrate(value) else 0).apply() }
+	val remoteBitrateAuto get() = remoteVideoProfileDefaultBitrate.bitrate
+	private val _remoteBitrateAutoFlow by lazy { MutableStateFlow(remoteBitrateAuto) }
+	val remoteBitrateAutoFlow: StateFlow<Int> get() = _remoteBitrateAutoFlow.asStateFlow()
+
+	val remoteCodecKey get() = resources.getString(R.string.preferences_remote_codec_key)
+	var remoteCodec
+		get() = sharedPreferences.getString(remoteCodecKey, remoteCodecDefault.value)?.let { value ->
+			Codec.values().firstOrNull { it.value == value }
+		} ?: remoteCodecDefault
+		set(value) { sharedPreferences.edit().putString(remoteCodecKey, value.value).apply() }
+
+	private val remoteVideoProfileDefaultBitrate get() = ConnectVideoProfile.preset(remoteResolution.preset, remoteFps.preset, remoteCodec.codec)
+	val remoteVideoProfile get() = remoteVideoProfileDefaultBitrate.let {
+		val bitrate = remoteBitrate
 		if(bitrate == null)
 			it
 		else

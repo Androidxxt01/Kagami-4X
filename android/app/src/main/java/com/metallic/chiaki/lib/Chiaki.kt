@@ -69,8 +69,17 @@ data class ConnectInfo(
 	val host: String,
 	val registKey: ByteArray,
 	val morning: ByteArray,
-	val videoProfile: ConnectVideoProfile
+	val videoProfile: ConnectVideoProfile,
+	val psnDuid: String? = null,
+	val psnAccountId: ByteArray? = null
 ): Parcelable
+
+data class PsnDevice(
+	val ps5: Boolean,
+	val name: String,
+	val duidHex: String,
+	val remotePlayEnabled: Boolean
+)
 
 data class VideoStats(
 	val framesReceived: Long,
@@ -93,7 +102,10 @@ private class ChiakiNative
 		@JvmStatic external fun quitReasonToString(value: Int): String
 		@JvmStatic external fun quitReasonIsError(value: Int): Boolean
 		@JvmStatic external fun videoProfilePreset(resolutionPreset: Int, fpsPreset: Int, codec: Codec): ConnectVideoProfile
-		@JvmStatic external fun sessionCreate(result: CreateResult, connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean, lowLatency: Boolean, javaSession: Session)
+		@JvmStatic external fun psnListDevices(psnToken: String): Array<PsnDevice>?
+		@JvmStatic external fun sessionCreate(result: CreateResult, connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean, lowLatency: Boolean, psnToken: String?, javaSession: Session)
+		@JvmStatic external fun sessionConnectPsn(ptr: Long): Int
+		@JvmStatic external fun sessionCancelPsn(ptr: Long)
 		@JvmStatic external fun sessionFree(ptr: Long)
 		@JvmStatic external fun sessionStart(ptr: Long): Int
 		@JvmStatic external fun sessionStop(ptr: Long): Int
@@ -112,6 +124,12 @@ private class ChiakiNative
 		@JvmStatic external fun registStop(ptr: Long)
 		@JvmStatic external fun registFree(ptr: Long)
 	}
+}
+
+object PsnRemotePlay
+{
+	fun listDevices(psnToken: String): List<PsnDevice>? =
+		ChiakiNative.psnListDevices(psnToken)?.toList()
 }
 
 class ErrorCode(val value: Int)
@@ -336,7 +354,7 @@ data class RumbleEvent(val left: UByte, val right: UByte): Event()
 
 class CreateError(val errorCode: ErrorCode): Exception("Failed to create a native object: $errorCode")
 
-class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean, lowLatency: Boolean = true)
+class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean, lowLatency: Boolean = true, psnToken: String? = null)
 {
 	interface EventCallback
 	{
@@ -350,11 +368,27 @@ class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean, l
 	init
 	{
 		val result = ChiakiNative.CreateResult(0, 0)
-		ChiakiNative.sessionCreate(result, connectInfo, logFile, logVerbose, lowLatency, this)
+		ChiakiNative.sessionCreate(result, connectInfo, logFile, logVerbose, lowLatency, psnToken, this)
 		val errorCode = ErrorCode(result.errorCode)
 		if(!errorCode.isSuccess)
 			throw CreateError(errorCode)
 		nativePtr = result.ptr
+	}
+
+	fun connectPsn(): ErrorCode
+	{
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return ErrorCode(1)
+		return ErrorCode(ChiakiNative.sessionConnectPsn(ptr))
+	}
+
+	fun cancelPsn()
+	{
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return
+		ChiakiNative.sessionCancelPsn(ptr)
 	}
 
 	fun start(): ErrorCode

@@ -2,16 +2,21 @@
 
 package com.metallic.chiaki.main
 
+import android.app.Activity
 import android.app.ActivityOptions
 import android.content.Intent
 import android.os.Bundle
+import android.util.Base64
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.widget.Toast
 import androidx.activity.addCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.metallic.chiaki.R
@@ -21,10 +26,18 @@ import com.metallic.chiaki.common.ext.viewModelFactory
 import com.metallic.chiaki.databinding.ActivityMainBinding
 import com.metallic.chiaki.lib.ConnectInfo
 import com.metallic.chiaki.lib.DiscoveryHost
+import com.metallic.chiaki.lib.PsnDevice
+import com.metallic.chiaki.lib.PsnRemotePlay
 import com.metallic.chiaki.manualconsole.EditManualConsoleActivity
+import com.metallic.chiaki.regist.PsnAccount
+import com.metallic.chiaki.regist.PsnLoginActivity
 import com.metallic.chiaki.regist.RegistActivity
 import com.metallic.chiaki.settings.SettingsActivity
 import com.metallic.chiaki.stream.StreamActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity()
 {
@@ -32,6 +45,11 @@ class MainActivity : AppCompatActivity()
 
 	private lateinit var binding: ActivityMainBinding
 	private var discoveryMenuItem: MenuItem? = null
+
+	private val psnLoginLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+		if(result.resultCode == Activity.RESULT_OK && PsnAccount.isLoggedIn(this))
+			openPsnRemotePlayPicker()
+	}
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
@@ -141,6 +159,12 @@ class MainActivity : AppCompatActivity()
 
 	override fun onOptionsItemSelected(item: MenuItem): Boolean = when(item.itemId)
 	{
+		R.id.action_psn_remote_play ->
+		{
+			openPsnRemotePlayPicker()
+			true
+		}
+
 		R.id.action_discover ->
 		{
 			viewModel.discoveryManager.active = !(viewModel.discoveryActive.value ?: false)
@@ -156,6 +180,122 @@ class MainActivity : AppCompatActivity()
 		}
 
 		else -> super.onOptionsItemSelected(item)
+	}
+
+	private fun openPsnRemotePlayPicker()
+	{
+		if(!PsnAccount.isLoggedIn(this))
+		{
+			MaterialAlertDialogBuilder(this)
+				.setTitle(R.string.psn_remote_play_title)
+				.setMessage(R.string.psn_remote_play_login_prompt)
+				.setPositiveButton(R.string.psn_login) { _, _ ->
+					psnLoginLauncher.launch(Intent(this, PsnLoginActivity::class.java))
+				}
+				.setNegativeButton(android.R.string.cancel, null)
+				.show()
+			return
+		}
+
+		val loadingDialog = MaterialAlertDialogBuilder(this)
+			.setTitle(R.string.psn_remote_play_title)
+			.setMessage(R.string.psn_remote_play_loading)
+			.setCancelable(false)
+			.show()
+
+		lifecycleScope.launch {
+			val result = withContext(Dispatchers.IO) {
+				val token = PsnAccount.refreshAccessToken(this@MainActivity)
+				if(token.isNullOrBlank())
+					null to emptyList<RegisteredHost>()
+				else
+				{
+					val devices = PsnRemotePlay.listDevices(token)
+					val registered = getDatabase(this@MainActivity).registeredHostDao().getAll().first()
+					devices to registered
+				}
+			}
+
+			if(isFinishing || isDestroyed)
+				return@launch
+			loadingDialog.dismiss()
+
+			val devices = result.first
+			val registeredHosts = result.second
+			if(devices == null)
+			{
+				MaterialAlertDialogBuilder(this@MainActivity)
+					.setTitle(R.string.psn_remote_play_title)
+					.setMessage(R.string.psn_remote_play_error)
+					.setPositiveButton(R.string.psn_login) { _, _ ->
+						psnLoginLauncher.launch(Intent(this@MainActivity, PsnLoginActivity::class.java))
+					}
+					.setNegativeButton(android.R.string.cancel, null)
+					.show()
+				return@launch
+			}
+
+			if(devices.isEmpty())
+			{
+				MaterialAlertDialogBuilder(this@MainActivity)
+					.setTitle(R.string.psn_remote_play_title)
+					.setMessage(R.string.psn_remote_play_no_devices)
+					.setPositiveButton(android.R.string.ok, null)
+					.setNeutralButton(R.string.psn_logout) { _, _ ->
+						PsnAccount.clear(this@MainActivity)
+						Toast.makeText(this@MainActivity, R.string.psn_remote_play_logged_out, Toast.LENGTH_SHORT).show()
+					}
+					.show()
+				return@launch
+			}
+
+			val labels = devices.map { dev ->
+				val type = if(dev.ps5) "PS5" else "PS4"
+				val status = if(dev.remotePlayEnabled) getString(R.string.psn_remote_play_enabled) else getString(R.string.psn_remote_play_disabled)
+				"${dev.name.ifBlank { type }} ($type • $status)"
+			}.toTypedArray()
+
+			MaterialAlertDialogBuilder(this@MainActivity)
+				.setTitle(R.string.psn_remote_play_select_console)
+				.setItems(labels) { _, which ->
+					connectPsnDevice(devices[which], registeredHosts)
+				}
+				.setNeutralButton(R.string.psn_logout) { _, _ ->
+					PsnAccount.clear(this@MainActivity)
+					Toast.makeText(this@MainActivity, R.string.psn_remote_play_logged_out, Toast.LENGTH_SHORT).show()
+				}
+				.setNegativeButton(android.R.string.cancel, null)
+				.show()
+		}
+	}
+
+	private fun connectPsnDevice(device: PsnDevice, registeredHosts: List<RegisteredHost>)
+	{
+		val accountIdBytes = PsnAccount.accountId(this)?.let {
+			runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull()
+		}?.takeIf { it.size == 8 }
+
+		val matchingHost = registeredHosts.firstOrNull {
+			it.target.isPS5 == device.ps5 && !it.serverNickname.isNullOrBlank() && it.serverNickname == device.name
+		} ?: registeredHosts.firstOrNull { it.target.isPS5 == device.ps5 }
+
+		val registKey = matchingHost?.rpRegistKey ?: ByteArray(16)
+		val morning = matchingHost?.rpKey ?: ByteArray(16)
+		val prefs = Preferences(this)
+
+		val connectInfo = ConnectInfo(
+			ps5 = device.ps5,
+			host = "",
+			registKey = registKey,
+			morning = morning,
+			videoProfile = prefs.remoteVideoProfile,
+			psnDuid = device.duidHex,
+			psnAccountId = accountIdBytes
+		)
+		Intent(this, StreamActivity::class.java).let {
+			it.putExtra(StreamActivity.EXTRA_CONNECT_INFO, connectInfo)
+			startActivity(it)
+		}
 	}
 
 	private fun addManualConsole()
@@ -180,7 +320,10 @@ class MainActivity : AppCompatActivity()
 		if(registeredHost != null)
 		{
 			fun connect() {
-				val connectInfo = ConnectInfo(host.isPS5, host.host, registeredHost.rpRegistKey, registeredHost.rpKey, Preferences(this).videoProfile)
+				val prefs = Preferences(this)
+				val isLocal = host is DiscoveredDisplayHost || Preferences.isLocalHostAddress(host.host)
+				val profile = if(isLocal) prefs.videoProfile else prefs.remoteVideoProfile
+				val connectInfo = ConnectInfo(host.isPS5, host.host, registeredHost.rpRegistKey, registeredHost.rpKey, profile)
 				Intent(this, StreamActivity::class.java).let {
 					it.putExtra(StreamActivity.EXTRA_CONNECT_INFO, connectInfo)
 					startActivity(it)

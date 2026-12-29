@@ -11,6 +11,7 @@ import com.metallic.chiaki.common.LogManager
 import com.metallic.chiaki.lib.*
 
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 sealed class StreamState
 object StreamStateIdle: StreamState()
@@ -26,12 +27,18 @@ class StreamSession(
 	val logVerbose: Boolean,
 	val input: StreamInput,
 	val lowLatency: Boolean = true,
-	initialAudioVolume: Float = 1.0f
+	initialAudioVolume: Float = 1.0f,
+	private val psnTokenProvider: (() -> String?)? = null
 )
 {
+	@Volatile
 	var session: Session? = null
 		private set
 
+	@Volatile
+	private var pendingPsnSession: Session? = null
+	private val connectGeneration = AtomicInteger(0)
+	private val connectExecutor = Executors.newSingleThreadExecutor()
 	private val disposeExecutor = Executors.newSingleThreadExecutor()
 
 	private val _state = MutableLiveData<StreamState>(StreamStateIdle)
@@ -40,6 +47,7 @@ class StreamSession(
 	val rumbleState: LiveData<RumbleEvent> get() = _rumbleState
 
 	private var surfaceTexture: SurfaceTexture? = null
+	@Volatile
 	private var surface: Surface? = null
 	private var audioVolume: Float = initialAudioVolume.coerceIn(0.0f, 2.0f)
 	private var audioMuted: Boolean = false
@@ -53,6 +61,8 @@ class StreamSession(
 
 	fun shutdown()
 	{
+		connectGeneration.incrementAndGet()
+		pendingPsnSession?.cancelPsn()
 		val oldSession = session
 		session = null
 		_state.value = StreamStateIdle
@@ -60,6 +70,7 @@ class StreamSession(
 		{
 			oldSession.eventCallback = null
 			oldSession.setSurface(null)
+			oldSession.cancelPsn()
 			oldSession.stop()
 			disposeExecutor.execute {
 				oldSession.dispose()
@@ -75,8 +86,70 @@ class StreamSession(
 
 	fun resume()
 	{
-		if(session != null)
+		if(session != null || pendingPsnSession != null)
 			return
+
+		if(connectInfo.psnDuid != null)
+		{
+			val generation = connectGeneration.incrementAndGet()
+			_state.value = StreamStateConnecting
+			connectExecutor.execute {
+				try
+				{
+					val token = psnTokenProvider?.invoke()
+					if(connectGeneration.get() != generation)
+						return@execute
+					if(token.isNullOrBlank())
+					{
+						_state.postValue(StreamStateCreateError(CreateError(ErrorCode(1))))
+						return@execute
+					}
+					val created = Session(connectInfo, logManager.createNewFile().file.absolutePath, logVerbose, lowLatency, token)
+					pendingPsnSession = created
+					if(connectGeneration.get() != generation)
+					{
+						pendingPsnSession = null
+						created.dispose()
+						return@execute
+					}
+					val psnErr = created.connectPsn()
+					pendingPsnSession = null
+					if(connectGeneration.get() != generation)
+					{
+						created.dispose()
+						return@execute
+					}
+					if(!psnErr.isSuccess)
+					{
+						created.dispose()
+						_state.postValue(StreamStateCreateError(CreateError(psnErr)))
+						return@execute
+					}
+					created.setAudioVolume(audioVolume)
+					created.setAudioMuted(audioMuted)
+					created.eventCallback = this::eventCallback
+					val currentSurface = surface
+					if(currentSurface != null)
+						created.setSurface(currentSurface)
+					created.start()
+					this.session = created
+				}
+				catch(e: CreateError)
+				{
+					pendingPsnSession = null
+					if(connectGeneration.get() == generation)
+						_state.postValue(StreamStateCreateError(e))
+				}
+				catch(e: Exception)
+				{
+					pendingPsnSession = null
+					if(connectGeneration.get() == generation)
+						_state.postValue(StreamStateCreateError(CreateError(ErrorCode(1))))
+				}
+			}
+			return
+		}
+
 		try
 		{
 			val session = Session(connectInfo, logManager.createNewFile().file.absolutePath, logVerbose, lowLatency)

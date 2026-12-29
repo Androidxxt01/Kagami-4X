@@ -196,4 +196,16 @@
     <string name="about_license_dialog_body">Este programa é software livre: você pode redistribuí-lo e/ou modificá-lo sob os termos da GNU Affero General Public License, versão 3, com a exceção OpenSSL.\n\nO código-fonte deve permanecer disponível publicamente sob a mesma licença.</string>
     <string name="about_license_open_web">Abrir AGPL-3.0</string>
     <string name="about_disclaimer">Aplicativo independente e open-source. Não é afiliado, endossado ou associado à Sony Interactive Entertainment Inc.</string>
+    <string name="preferences_category_title_stream_remote">Transmissão (Remota / Internet)</string>
+    <string name="alert_message_import_prefs">Preferências do app e layouts de controle: %d itens</string>
+    <string name="action_psn_remote_play">Uso remoto via PSN (Internet)</string>
+    <string name="psn_remote_play_title">Uso remoto via PSN</string>
+    <string name="psn_remote_play_login_prompt">Entre com sua conta da PlayStation Network para conectar ao seu PS4 ou PS5 fora da rede local.</string>
+    <string name="psn_remote_play_loading">Buscando consoles na PlayStation Network…</string>
+    <string name="psn_remote_play_error">Não foi possível conectar à PlayStation Network ou sua sessão expirou. Faça login novamente.</string>
+    <string name="psn_remote_play_no_devices">Nenhum console PS4 ou PS5 com Uso remoto foi encontrado nesta conta PSN.</string>
+    <string name="psn_remote_play_select_console">Escolha o console para conectar</string>
+    <string name="psn_remote_play_enabled">Uso remoto ATIVO</string>
+    <string name="psn_remote_play_disabled">Uso remoto DESATIVADO</string>
+    <string name="psn_remote_play_logged_out">Sessão da PlayStation Network encerrada</string>
 </resources>

@@ -16,4 +16,8 @@ class SettingsViewModel(val database: AppDatabase, val preferences: Preferences)
 	val bitrateAuto by lazy {
 		preferences.bitrateAutoFlow.asLiveData()
 	}
+
+	val remoteBitrateAuto by lazy {
+		preferences.remoteBitrateAutoFlow.asLiveData()
+	}
 }
