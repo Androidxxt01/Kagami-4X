@@ -156,6 +156,13 @@ func UpdateInterfaces(interfacesJSON string) {
 		if nm, ok := inst.sys.NetMon.GetOK(); ok && nm != nil {
 			nm.InjectEvent()
 		}
+		inst.mu.Lock()
+		tunActive := inst.currentTunIP != "" && !inst.stopped
+		backend := inst.backend
+		inst.mu.Unlock()
+		if tunActive && backend != nil {
+			go func() { _ = backend.DebugRebind() }()
+		}
 	}
 }
 
@@ -191,7 +198,10 @@ func Start(dataDir string, authKey string, hostname string, host PlatformHost) e
 
 	netns.SetAndroidProtectFunc(func(fd int) error {
 		if !host.ProtectSocket(int32(fd)) {
-			return fmt.Errorf("android VpnService.protect(%d) failed", fd)
+			// Match official tailscale-android: protect() can return false before
+			// VpnService.Builder.establish() completes or on certain OEM kernels.
+			// Never abort socket creation; we call DebugRebind() once the TUN is up.
+			host.Log(fmt.Sprintf("[warn] VpnService.protect(%d) returned false", fd))
 		}
 		return nil
 	})
@@ -330,6 +340,13 @@ func (inst *tunnelInstance) handleNotify(n ipn.Notify) {
 				inst.currentTunIP = needTunIP
 				inst.mu.Unlock()
 				host.Log("Android VPN TUN opened for " + needTunIP)
+				go func() {
+					if err := inst.backend.DebugRebind(); err != nil {
+						host.Log("DebugRebind after TUN open failed: " + err.Error())
+					} else {
+						host.Log("DebugRebind after TUN open succeeded")
+					}
+				}()
 			} else {
 				host.Log("Failed to attach TUN fd: " + err.Error())
 			}

@@ -270,6 +270,12 @@ class TailscaleActivity : AppCompatActivity()
 				return@launch
 			}
 
+			if(registeredHosts.size == 1)
+			{
+				connectPeerToHost(peer, registeredHosts.first())
+				return@launch
+			}
+
 			val names = registeredHosts.map { host ->
 				val type = if(host.target.isPS5) "PS5" else "PS4"
 				"${host.serverNickname ?: type} ($type • ${host.serverMac})"
@@ -278,27 +284,31 @@ class TailscaleActivity : AppCompatActivity()
 			MaterialAlertDialogBuilder(this@TailscaleActivity)
 				.setTitle(getString(R.string.tailscale_peer_pick_console, peer.ip))
 				.setItems(names) { _, which ->
-					val selected = registeredHosts[which]
-					lifecycleScope.launch(Dispatchers.IO) {
-						val db = getDatabase(this@TailscaleActivity)
-						val existing = db.manualHostDao().getAll().first().firstOrNull { it.host == peer.ip }
-						if(existing == null)
-							db.manualHostDao().insert(ManualHost(host = peer.ip, registeredHost = selected.id))
-					}
-					val connectInfo = ConnectInfo(
-						ps5 = selected.target.isPS5,
-						host = peer.ip,
-						registKey = selected.rpRegistKey,
-						morning = selected.rpKey,
-						videoProfile = Preferences(this@TailscaleActivity).remoteVideoProfile
-					)
-					Intent(this@TailscaleActivity, StreamActivity::class.java).let {
-						it.putExtra(StreamActivity.EXTRA_CONNECT_INFO, connectInfo)
-						startActivity(it)
-					}
+					connectPeerToHost(peer, registeredHosts[which])
 				}
 				.setNegativeButton(android.R.string.cancel, null)
 				.show()
+		}
+	}
+
+	private fun connectPeerToHost(peer: TailscalePeer, selected: com.metallic.chiaki.common.RegisteredHost)
+	{
+		lifecycleScope.launch(Dispatchers.IO) {
+			val db = getDatabase(this@TailscaleActivity)
+			val existing = db.manualHostDao().getAll().first().firstOrNull { it.host == peer.ip }
+			if(existing == null)
+				db.manualHostDao().insert(ManualHost(host = peer.ip, registeredHost = selected.id))
+		}
+		val connectInfo = ConnectInfo(
+			ps5 = selected.target.isPS5,
+			host = peer.ip,
+			registKey = selected.rpRegistKey,
+			morning = selected.rpKey,
+			videoProfile = Preferences(this@TailscaleActivity).remoteVideoProfile
+		)
+		Intent(this@TailscaleActivity, StreamActivity::class.java).let {
+			it.putExtra(StreamActivity.EXTRA_CONNECT_INFO, connectInfo)
+			startActivity(it)
 		}
 	}
 
