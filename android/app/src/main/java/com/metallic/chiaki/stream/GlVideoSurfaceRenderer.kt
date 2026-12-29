@@ -45,19 +45,29 @@ class GlVideoSurfaceRenderer(
 			}
 		"""
 
-		// Contrast Adaptive Sharpening (CAS / FSR-style) on external OES video texture
+		// Contrast Adaptive Sharpening (CAS / FSR-style) + live Brightness / Contrast / Saturation
 		private const val FRAGMENT_SHADER = """
 			#extension GL_OES_EGL_image_external : require
 			precision mediump float;
 			uniform samplerExternalOES uTexture;
 			uniform vec2 uTexelSize;
 			uniform float uSharpness;
+			uniform float uBrightness;
+			uniform float uContrast;
+			uniform float uSaturation;
 			varying vec2 vTexCoord;
+
+			vec3 applyColorGrade(vec3 col) {
+				vec3 c = (col - 0.5) * uContrast + 0.5 + uBrightness;
+				float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+				c = mix(vec3(luma), c, uSaturation);
+				return clamp(c, 0.0, 1.0);
+			}
 
 			void main() {
 				vec3 c = texture2D(uTexture, vTexCoord).rgb;
 				if (uSharpness <= 0.01) {
-					gl_FragColor = vec4(c, 1.0);
+					gl_FragColor = vec4(applyColorGrade(c), 1.0);
 					return;
 				}
 				vec3 n = texture2D(uTexture, vTexCoord + vec2(0.0, -uTexelSize.y)).rgb;
@@ -77,7 +87,7 @@ class GlVideoSurfaceRenderer(
 				vec3 rcpWeight = 1.0 / (1.0 + 4.0 * weight);
 
 				vec3 outColor = clamp((c + (n + s + w + e) * weight) * rcpWeight, 0.0, 1.0);
-				gl_FragColor = vec4(outColor, 1.0);
+				gl_FragColor = vec4(applyColorGrade(outColor), 1.0);
 			}
 		"""
 
@@ -94,6 +104,30 @@ class GlVideoSurfaceRenderer(
 		set(value)
 		{
 			field = value.coerceIn(0f, 1f)
+			renderHandler?.post { drawCurrentFrameIfReady() }
+		}
+
+	@Volatile
+	var brightness: Float = 0.0f
+		set(value)
+		{
+			field = value.coerceIn(-0.5f, 0.5f)
+			renderHandler?.post { drawCurrentFrameIfReady() }
+		}
+
+	@Volatile
+	var contrast: Float = 1.0f
+		set(value)
+		{
+			field = value.coerceIn(0.5f, 1.5f)
+			renderHandler?.post { drawCurrentFrameIfReady() }
+		}
+
+	@Volatile
+	var saturation: Float = 1.0f
+		set(value)
+		{
+			field = value.coerceIn(0.0f, 2.0f)
 			renderHandler?.post { drawCurrentFrameIfReady() }
 		}
 
@@ -116,6 +150,9 @@ class GlVideoSurfaceRenderer(
 	private var uTexMatrixLoc = -1
 	private var uTexelSizeLoc = -1
 	private var uSharpnessLoc = -1
+	private var uBrightnessLoc = -1
+	private var uContrastLoc = -1
+	private var uSaturationLoc = -1
 	private val texMatrix = FloatArray(16)
 	private val vertexBuffer: FloatBuffer = ByteBuffer
 		.allocateDirect(QUAD_VERTICES.size * 4)
@@ -226,6 +263,9 @@ class GlVideoSurfaceRenderer(
 			uTexMatrixLoc = GLES20.glGetUniformLocation(program, "uTexMatrix")
 			uTexelSizeLoc = GLES20.glGetUniformLocation(program, "uTexelSize")
 			uSharpnessLoc = GLES20.glGetUniformLocation(program, "uSharpness")
+			uBrightnessLoc = GLES20.glGetUniformLocation(program, "uBrightness")
+			uContrastLoc = GLES20.glGetUniformLocation(program, "uContrast")
+			uSaturationLoc = GLES20.glGetUniformLocation(program, "uSaturation")
 
 			val textures = IntArray(1)
 			GLES20.glGenTextures(1, textures, 0)
@@ -288,6 +328,9 @@ class GlVideoSurfaceRenderer(
 			GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
 			GLES20.glUniform2f(uTexelSizeLoc, 1.0f / viewportW.toFloat(), 1.0f / viewportH.toFloat())
 			GLES20.glUniform1f(uSharpnessLoc, sharpness)
+			GLES20.glUniform1f(uBrightnessLoc, brightness)
+			GLES20.glUniform1f(uContrastLoc, contrast)
+			GLES20.glUniform1f(uSaturationLoc, saturation)
 
 			GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 

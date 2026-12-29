@@ -239,8 +239,32 @@ class UsbPlayStationControllerDriver(
 		onStateChanged(ControllerState())
 	}
 
+	@Volatile
+	var lightbarColor: String = "blue"
+
+	@Volatile
+	var defaultAdaptiveTriggerStrength: Int = 0
+
+	private fun lightbarRgb(): Triple<Byte, Byte, Byte> = when(lightbarColor)
+	{
+		"white" -> Triple(0xCC.toByte(), 0xCC.toByte(), 0xCC.toByte())
+		"red" -> Triple(0xE0.toByte(), 0x18.toByte(), 0x20.toByte())
+		"green" -> Triple(0x10.toByte(), 0xC8.toByte(), 0x40.toByte())
+		"purple" -> Triple(0x98.toByte(), 0x28.toByte(), 0xE0.toByte())
+		"off" -> Triple(0x00, 0x00, 0x00)
+		else -> Triple(0x00, 0x70, 0xD1.toByte())
+	}
+
+	private fun triggerForceForStrength(strength: Int): Int = when(strength)
+	{
+		1 -> 75
+		2 -> 150
+		3 -> 235
+		else -> 0
+	}
+
 	/**
-	 * Sends dual-motor rumble and optional DualSense adaptive trigger feedback over USB-C.
+	 * Sends dual-motor rumble, customizable Lightbar LED, and DualSense adaptive trigger feedback over USB-C.
 	 */
 	fun sendFeedback(left: UByte, right: UByte, adaptiveTriggerLevel: Int = 0): Boolean
 	{
@@ -249,6 +273,9 @@ class UsbPlayStationControllerDriver(
 		val dev = activeDevice ?: return false
 		if(!isConnected)
 			return false
+
+		val (r, g, b) = lightbarRgb()
+		val effectiveTrigger = maxOf(adaptiveTriggerLevel, triggerForceForStrength(defaultAdaptiveTriggerStrength))
 
 		return runCatching {
 			if(isDualSense(dev))
@@ -260,9 +287,9 @@ class UsbPlayStationControllerDriver(
 				report[3] = right.toByte()
 				report[4] = left.toByte()
 				// Right adaptive trigger (bytes 11..21) & Left adaptive trigger (bytes 22..32)
-				if(adaptiveTriggerLevel > 0)
+				if(effectiveTrigger > 0)
 				{
-					val force = adaptiveTriggerLevel.coerceIn(1, 255).toByte()
+					val force = effectiveTrigger.coerceIn(1, 255).toByte()
 					// Mode 0x01 = continuous resistance
 					report[11] = 0x01
 					report[12] = 0x20
@@ -271,10 +298,9 @@ class UsbPlayStationControllerDriver(
 					report[23] = 0x20
 					report[24] = force
 				}
-				// PlayStation Blue lightbar (RGB)
-				report[45] = 0x00
-				report[46] = 0x70
-				report[47] = 0xD1.toByte()
+				report[45] = r
+				report[46] = g
+				report[47] = b
 				conn.bulkTransfer(outEp, report, report.size, 25) >= 0
 			}
 			else
@@ -284,9 +310,9 @@ class UsbPlayStationControllerDriver(
 				report[1] = 0xFF.toByte()
 				report[4] = right.toByte()
 				report[5] = left.toByte()
-				report[6] = 0x00 // R
-				report[7] = 0x70 // G
-				report[8] = 0xD1.toByte() // B
+				report[6] = r
+				report[7] = g
+				report[8] = b
 				conn.bulkTransfer(outEp, report, report.size, 25) >= 0
 			}
 		}.getOrDefault(false)

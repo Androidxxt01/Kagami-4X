@@ -17,7 +17,20 @@ class StreamInput(val context: Context, val preferences: Preferences)
 	var controllerStateChangedCallback: ((ControllerState) -> Unit)? = null
 	var toggleOnScreenControlsCallback: (() -> Unit)? = null
 	var toggleOnScreenTouchpadCallback: (() -> Unit)? = null
+	var toggleSidebarCallback: (() -> Unit)? = null
 	var inputDevicesChangedCallback: (() -> Unit)? = null
+	@Volatile
+	var psButtonOverride: Boolean = false
+		set(value)
+		{
+			if(field != value)
+			{
+				field = value
+				controllerStateUpdated()
+			}
+		}
+
+	private var sidebarComboTriggered = false
 
 	val controllerState: ControllerState get()
 	{
@@ -38,7 +51,10 @@ class StreamInput(val context: Context, val preferences: Preferences)
 			else -> {}
 		}
 
-		return controllerState or touchControllerState
+		val merged = controllerState or touchControllerState
+		if(psButtonOverride)
+			merged.buttons = merged.buttons or ControllerState.BUTTON_PS
+		return merged
 	}
 
 	private val sensorControllerState = ControllerState() // from Motion Sensors
@@ -166,6 +182,8 @@ class StreamInput(val context: Context, val preferences: Preferences)
 			}
 			val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
 			inputManager?.registerInputDeviceListener(inputDeviceListener, comboHandler)
+			usbDriver.lightbarColor = preferences.dualsenseLightbarColor
+			usbDriver.defaultAdaptiveTriggerStrength = preferences.dualsenseTriggerStrength
 			usbDriver.start()
 
 			if(preferences.motionEnabled)
@@ -578,6 +596,29 @@ class StreamInput(val context: Context, val preferences: Preferences)
 		if(dpad("dpad_right", (axisValues[MotionEvent.AXIS_HAT_X] ?: 0.0f) > 0.5f)) buttons = buttons or ControllerState.BUTTON_DPAD_RIGHT
 		if(dpad("dpad_up", (axisValues[MotionEvent.AXIS_HAT_Y] ?: 0.0f) < -0.5f)) buttons = buttons or ControllerState.BUTTON_DPAD_UP
 		if(dpad("dpad_down", (axisValues[MotionEvent.AXIS_HAT_Y] ?: 0.0f) > 0.5f)) buttons = buttons or ControllerState.BUTTON_DPAD_DOWN
+
+		if(preferences.gamepadCombosEnabled)
+		{
+			val shareOptions = ControllerState.BUTTON_SHARE or ControllerState.BUTTON_OPTIONS
+			if((buttons and shareOptions) == shareOptions)
+			{
+				buttons = (buttons and shareOptions.inv()) or ControllerState.BUTTON_PS
+			}
+			val l3r3 = ControllerState.BUTTON_L3 or ControllerState.BUTTON_R3
+			if((buttons and l3r3) == l3r3)
+			{
+				buttons = buttons and l3r3.inv()
+				if(!sidebarComboTriggered)
+				{
+					sidebarComboTriggered = true
+					comboHandler.post { toggleSidebarCallback?.invoke() }
+				}
+			}
+			else
+			{
+				sidebarComboTriggered = false
+			}
+		}
 
 		val (leftX, leftY) = applyRadialDeadzone(
 			stickAxisNormalized("left_x", MotionEvent.AXIS_X),

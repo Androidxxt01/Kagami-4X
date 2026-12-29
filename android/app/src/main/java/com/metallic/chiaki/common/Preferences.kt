@@ -248,4 +248,52 @@ class Preferences(context: Context)
 			val sanitized = if(value == 2 || value == 3) value else 0
 			sharedPreferences.edit().putInt("stream_frame_gen_mode", sanitized).apply()
 		}
+
+	var videoRendererBackend: String
+		get() = sharedPreferences.getString("stream_video_renderer_backend", "opengl") ?: "opengl"
+		set(value) { sharedPreferences.edit().putString("stream_video_renderer_backend", value).apply() }
+
+	var videoZoomPercent: Int
+		get() = sharedPreferences.getInt("stream_video_zoom_percent", 100).coerceIn(80, 130)
+		set(value) { sharedPreferences.edit().putInt("stream_video_zoom_percent", value.coerceIn(80, 130)).apply() }
+
+	var videoBrightness: Int
+		get() = sharedPreferences.getInt("stream_video_brightness", 0).coerceIn(-50, 50)
+		set(value) { sharedPreferences.edit().putInt("stream_video_brightness", value.coerceIn(-50, 50)).apply() }
+
+	var videoContrast: Int
+		get() = sharedPreferences.getInt("stream_video_contrast", 100).coerceIn(50, 150)
+		set(value) { sharedPreferences.edit().putInt("stream_video_contrast", value.coerceIn(50, 150)).apply() }
+
+	var videoSaturation: Int
+		get() = sharedPreferences.getInt("stream_video_saturation", 100).coerceIn(0, 200)
+		set(value) { sharedPreferences.edit().putInt("stream_video_saturation", value.coerceIn(0, 200)).apply() }
+
+	var gamepadOnlyMode: Boolean
+		get() = sharedPreferences.getBoolean("stream_gamepad_only_mode", false)
+		set(value) { sharedPreferences.edit().putBoolean("stream_gamepad_only_mode", value).apply() }
+
+	var gamepadCombosEnabled: Boolean
+		get() = sharedPreferences.getBoolean("stream_gamepad_combos_enabled", true)
+		set(value) { sharedPreferences.edit().putBoolean("stream_gamepad_combos_enabled", value).apply() }
+
+	var askSleepOnDisconnect: Boolean
+		get() = sharedPreferences.getBoolean("stream_ask_sleep_on_disconnect", true)
+		set(value) { sharedPreferences.edit().putBoolean("stream_ask_sleep_on_disconnect", value).apply() }
+
+	var micGainPercent: Int
+		get() = sharedPreferences.getInt("stream_mic_gain_percent", 100).coerceIn(50, 200)
+		set(value) { sharedPreferences.edit().putInt("stream_mic_gain_percent", value.coerceIn(50, 200)).apply() }
+
+	var micPushToTalk: Boolean
+		get() = sharedPreferences.getBoolean("stream_mic_push_to_talk", false)
+		set(value) { sharedPreferences.edit().putBoolean("stream_mic_push_to_talk", value).apply() }
+
+	var dualsenseLightbarColor: String
+		get() = sharedPreferences.getString("dualsense_lightbar_color", "blue") ?: "blue"
+		set(value) { sharedPreferences.edit().putString("dualsense_lightbar_color", value).apply() }
+
+	var dualsenseTriggerStrength: Int
+		get() = sharedPreferences.getInt("dualsense_trigger_strength", 0).coerceIn(0, 3)
+		set(value) { sharedPreferences.edit().putInt("dualsense_trigger_strength", value.coerceIn(0, 3)).apply() }
 }

@@ -495,6 +495,7 @@ JNIEXPORT void JNICALL JNI_FCN(sessionCreate)(JNIEnv *env, jobject obj, jobject 
 
 	// chiaki_session_init takes ownership of hp_session (and frees it on failure too)
 	hp_session = NULL;
+	connect_info.enable_keyboard = true;
 	err = chiaki_session_init(&session->session, &connect_info, log);
 	if(err != CHIAKI_ERR_SUCCESS)
 	{
@@ -811,6 +812,29 @@ JNIEXPORT jint JNICALL JNI_FCN(sessionToggleMicrophone)(JNIEnv *env, jobject obj
 	if(!session)
 		return CHIAKI_ERR_INVALID_DATA;
 	return chiaki_session_toggle_microphone(&session->session, muted == JNI_TRUE);
+}
+
+JNIEXPORT jint JNICALL JNI_FCN(sessionGotoBed)(JNIEnv *env, jobject obj, jlong ptr)
+{
+	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session)
+		return CHIAKI_ERR_INVALID_DATA;
+	return chiaki_session_goto_bed(&session->session);
+}
+
+JNIEXPORT jint JNICALL JNI_FCN(sessionSendKeyboardText)(JNIEnv *env, jobject obj, jlong ptr, jstring text_java)
+{
+	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session || !text_java)
+		return CHIAKI_ERR_INVALID_DATA;
+	const char *text = E->GetStringUTFChars(env, text_java, NULL);
+	if(!text)
+		return CHIAKI_ERR_MEMORY;
+	ChiakiErrorCode err = chiaki_session_keyboard_set_text(&session->session, text);
+	E->ReleaseStringUTFChars(env, text_java, text);
+	if(err == CHIAKI_ERR_SUCCESS)
+		err = chiaki_session_keyboard_accept(&session->session);
+	return err;
 }
 
 JNIEXPORT void JNICALL JNI_FCN(sessionSendMicOpusPacket)(JNIEnv *env, jobject obj, jlong ptr, jbyteArray opus_java)

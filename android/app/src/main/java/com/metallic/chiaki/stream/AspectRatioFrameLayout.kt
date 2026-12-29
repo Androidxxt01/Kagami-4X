@@ -32,6 +32,19 @@ class AspectRatioFrameLayout @JvmOverloads constructor(context: Context, attrs: 
 			}
 		}
 
+	var scalePercent: Int = 100
+		set(value)
+		{
+			val clamped = value.coerceIn(80, 130)
+			if(field != clamped)
+			{
+				field = clamped
+				val s = clamped / 100.0f
+				scaleX = s
+				scaleY = s
+			}
+		}
+
 	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
 	{
 		super.onMeasure(widthMeasureSpec, heightMeasureSpec)

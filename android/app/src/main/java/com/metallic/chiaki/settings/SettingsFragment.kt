@@ -29,6 +29,10 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 		preferences.buttonHapticEnabledKey -> preferences.buttonHapticEnabled
 		preferences.lowLatencyEnabledKey -> preferences.lowLatencyEnabled
 		preferences.statsOverlayEnabledKey -> preferences.statsOverlayEnabled
+		"stream_gamepad_only_mode" -> preferences.gamepadOnlyMode
+		"stream_gamepad_combos_enabled" -> preferences.gamepadCombosEnabled
+		"stream_ask_sleep_on_disconnect" -> preferences.askSleepOnDisconnect
+		"stream_mic_push_to_talk" -> preferences.micPushToTalk
 		else -> defValue
 	}
 
@@ -43,6 +47,10 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 			preferences.buttonHapticEnabledKey -> preferences.buttonHapticEnabled = value
 			preferences.lowLatencyEnabledKey -> preferences.lowLatencyEnabled = value
 			preferences.statsOverlayEnabledKey -> preferences.statsOverlayEnabled = value
+			"stream_gamepad_only_mode" -> preferences.gamepadOnlyMode = value
+			"stream_gamepad_combos_enabled" -> preferences.gamepadCombosEnabled = value
+			"stream_ask_sleep_on_disconnect" -> preferences.askSleepOnDisconnect = value
+			"stream_mic_push_to_talk" -> preferences.micPushToTalk = value
 		}
 	}
 
@@ -60,6 +68,17 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 		preferences.rumbleIntensityKey -> preferences.rumbleIntensity.toString()
 		preferences.analogDeadzoneKey -> preferences.analogDeadzone.toString()
 		preferences.audioVolumeKey -> preferences.audioVolume.toString()
+		"stream_video_renderer_backend" -> preferences.videoRendererBackend
+		"stream_frame_gen_mode" -> preferences.frameGenerationMode.toString()
+		"stream_display_mode" -> preferences.streamDisplayMode
+		"stream_video_zoom_percent" -> preferences.videoZoomPercent.toString()
+		"stream_video_sharpening" -> preferences.videoSharpening.toString()
+		"stream_video_brightness" -> preferences.videoBrightness.toString()
+		"stream_video_contrast" -> preferences.videoContrast.toString()
+		"stream_video_saturation" -> preferences.videoSaturation.toString()
+		"stream_mic_gain_percent" -> preferences.micGainPercent.toString()
+		"dualsense_lightbar_color" -> preferences.dualsenseLightbarColor
+		"dualsense_trigger_strength" -> preferences.dualsenseTriggerStrength.toString()
 		else -> defValue
 	}
 
@@ -103,6 +122,17 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 			preferences.rumbleIntensityKey -> value?.toIntOrNull()?.let { preferences.rumbleIntensity = it }
 			preferences.analogDeadzoneKey -> value?.toIntOrNull()?.let { preferences.analogDeadzone = it }
 			preferences.audioVolumeKey -> value?.toIntOrNull()?.let { preferences.audioVolume = it }
+			"stream_video_renderer_backend" -> preferences.videoRendererBackend = value ?: "opengl"
+			"stream_frame_gen_mode" -> value?.toIntOrNull()?.let { preferences.frameGenerationMode = it }
+			"stream_display_mode" -> preferences.streamDisplayMode = value ?: "fit"
+			"stream_video_zoom_percent" -> value?.toIntOrNull()?.let { preferences.videoZoomPercent = it }
+			"stream_video_sharpening" -> value?.toIntOrNull()?.let { preferences.videoSharpening = it }
+			"stream_video_brightness" -> value?.toIntOrNull()?.let { preferences.videoBrightness = it }
+			"stream_video_contrast" -> value?.toIntOrNull()?.let { preferences.videoContrast = it }
+			"stream_video_saturation" -> value?.toIntOrNull()?.let { preferences.videoSaturation = it }
+			"stream_mic_gain_percent" -> value?.toIntOrNull()?.let { preferences.micGainPercent = it }
+			"dualsense_lightbar_color" -> preferences.dualsenseLightbarColor = value ?: "blue"
+			"dualsense_trigger_strength" -> value?.toIntOrNull()?.let { preferences.dualsenseTriggerStrength = it }
 		}
 	}
 }
@@ -187,6 +217,64 @@ class SettingsFragment: PreferenceFragmentCompat(), TitleFragment
 			it.entries = Preferences.codecAll.map { codec -> getString(codec.title) }.toTypedArray()
 		}
 
+		preferenceScreen.findPreference<ListPreference>("stream_video_renderer_backend")?.let {
+			it.entryValues = arrayOf("opengl", "vulkan", "surface")
+			it.entries = arrayOf(
+				getString(R.string.preferences_video_renderer_opengl),
+				getString(R.string.preferences_video_renderer_vulkan),
+				getString(R.string.preferences_video_renderer_surface)
+			)
+		}
+
+		preferenceScreen.findPreference<ListPreference>("stream_frame_gen_mode")?.let {
+			it.entryValues = arrayOf("0", "2", "3")
+			it.entries = arrayOf(getString(R.string.stream_fg_off), "2x (ZeroFG)", "3x (ZeroFG)")
+		}
+
+		preferenceScreen.findPreference<ListPreference>("stream_display_mode")?.let {
+			it.entryValues = arrayOf("fit", "zoom", "stretch", "top")
+			it.entries = arrayOf(
+				getString(R.string.preferences_display_mode_fit),
+				getString(R.string.preferences_display_mode_zoom),
+				getString(R.string.preferences_display_mode_stretch),
+				getString(R.string.preferences_display_mode_top)
+			)
+		}
+
+		preferenceScreen.findPreference<ListPreference>("stream_video_zoom_percent")?.let {
+			val values = arrayOf("85", "90", "95", "100", "105", "110", "115", "120", "130")
+			it.entryValues = values
+			it.entries = values.map { v -> "$v%" }.toTypedArray()
+		}
+
+		preferenceScreen.findPreference<ListPreference>("stream_video_sharpening")?.let {
+			it.entryValues = arrayOf("0", "1", "2", "3")
+			it.entries = arrayOf(
+				getString(R.string.stream_sharpening_off),
+				getString(R.string.stream_sharpening_low),
+				getString(R.string.stream_sharpening_medium),
+				getString(R.string.stream_sharpening_high)
+			)
+		}
+
+		preferenceScreen.findPreference<ListPreference>("stream_video_brightness")?.let {
+			val values = arrayOf("-30", "-20", "-10", "0", "10", "20", "30")
+			it.entryValues = values
+			it.entries = values.map { v -> if(v.toInt() > 0) "+$v" else v }.toTypedArray()
+		}
+
+		preferenceScreen.findPreference<ListPreference>("stream_video_contrast")?.let {
+			val values = arrayOf("75", "90", "100", "110", "125", "140")
+			it.entryValues = values
+			it.entries = values.map { v -> "$v%" }.toTypedArray()
+		}
+
+		preferenceScreen.findPreference<ListPreference>("stream_video_saturation")?.let {
+			val values = arrayOf("50", "75", "100", "120", "140", "160")
+			it.entryValues = values
+			it.entries = values.map { v -> "$v%" }.toTypedArray()
+		}
+
 		preferenceScreen.findPreference<ListPreference>(getString(R.string.preferences_on_screen_controls_gamepad_mode_key))?.let {
 			it.entries = arrayOf(
 				getString(R.string.preferences_on_screen_controls_gamepad_always),
@@ -209,9 +297,37 @@ class SettingsFragment: PreferenceFragmentCompat(), TitleFragment
 		}
 
 		preferenceScreen.findPreference<ListPreference>(getString(R.string.preferences_audio_volume_key))?.let {
-			val values = arrayOf("25", "50", "75", "100", "125", "150")
+			val values = arrayOf("0", "25", "50", "75", "100", "125", "150")
 			it.entryValues = values
 			it.entries = values.map { v -> "$v%" }.toTypedArray()
+		}
+
+		preferenceScreen.findPreference<ListPreference>("stream_mic_gain_percent")?.let {
+			val values = arrayOf("50", "75", "100", "125", "150", "200")
+			it.entryValues = values
+			it.entries = values.map { v -> "$v%" }.toTypedArray()
+		}
+
+		preferenceScreen.findPreference<ListPreference>("dualsense_lightbar_color")?.let {
+			it.entryValues = arrayOf("blue", "white", "red", "green", "purple", "off")
+			it.entries = arrayOf(
+				getString(R.string.preferences_dualsense_led_blue),
+				getString(R.string.preferences_dualsense_led_white),
+				getString(R.string.preferences_dualsense_led_red),
+				getString(R.string.preferences_dualsense_led_green),
+				getString(R.string.preferences_dualsense_led_purple),
+				getString(R.string.preferences_dualsense_led_off)
+			)
+		}
+
+		preferenceScreen.findPreference<ListPreference>("dualsense_trigger_strength")?.let {
+			it.entryValues = arrayOf("0", "1", "2", "3")
+			it.entries = arrayOf(
+				getString(R.string.preferences_dualsense_triggers_off),
+				getString(R.string.preferences_dualsense_triggers_low),
+				getString(R.string.preferences_dualsense_triggers_medium),
+				getString(R.string.preferences_dualsense_triggers_high)
+			)
 		}
 
 		val registeredHostsPreference = preferenceScreen.findPreference<Preference>("registered_hosts")

@@ -21,6 +21,19 @@
             android:layout_height="wrap_content"/>
     </com.metallic.chiaki.stream.AspectRatioFrameLayout>
 
+    <TextView
+        android:id="@+id/gamepadOnlyBanner"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:padding="20dp"
+        android:background="@drawable/bg_stream_sidebar"
+        android:text="@string/stream_gamepad_only_banner"
+        android:textColor="@color/stream_text"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <ProgressBar
         android:id="@+id/progressBar"
         android:layout_width="wrap_content"
@@ -76,12 +89,12 @@
         <!-- Left primary sidebar -->
         <ScrollView
             android:id="@+id/leftSidebar"
-            android:layout_width="184dp"
+            android:layout_width="192dp"
             android:layout_height="wrap_content"
             android:layout_gravity="start|center_vertical"
             android:layout_marginStart="14dp"
-            android:layout_marginTop="14dp"
-            android:layout_marginBottom="14dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
             android:background="@drawable/bg_stream_sidebar"
             android:clickable="true"
             android:focusable="true"
@@ -98,7 +111,7 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingBottom="8dp">
+                    android:paddingBottom="6dp">
 
                     <TextView
                         android:layout_width="0dp"
@@ -129,7 +142,7 @@
                     android:id="@+id/tabVideoButton"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
-                    android:layout_height="42dp"
+                    android:layout_height="40dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:gravity="start|center_vertical"
@@ -148,8 +161,8 @@
                     android:id="@+id/tabControlsButton"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
-                    android:layout_height="42dp"
-                    android:layout_marginTop="6dp"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="5dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:gravity="start|center_vertical"
@@ -168,8 +181,8 @@
                     android:id="@+id/tabAudioButton"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
-                    android:layout_height="42dp"
-                    android:layout_marginTop="6dp"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="5dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:gravity="start|center_vertical"
@@ -187,25 +200,65 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginTop="10dp"
-                    android:layout_marginBottom="10dp"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="8dp"
                     android:background="#26FFFFFF" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/psButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:gravity="start|center_vertical"
+                    android:text="@string/stream_sidebar_ps_button"
+                    android:textSize="11sp"
+                    android:textColor="@color/stream_text"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_console_simple"
+                    app:iconPadding="8dp"
+                    app:iconSize="16dp"
+                    app:iconTint="@color/primary"
+                    app:strokeColor="@color/ps_outline"
+                    app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/sendTextButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:layout_marginTop="5dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:gravity="start|center_vertical"
+                    android:text="@string/stream_sidebar_send_text"
+                    android:textSize="11sp"
+                    android:textColor="@color/stream_text"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_psn_id"
+                    app:iconPadding="8dp"
+                    app:iconSize="16dp"
+                    app:iconTint="@color/stream_text"
+                    app:strokeColor="@color/ps_outline"
+                    app:strokeWidth="1dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/statsToggleButton"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="38dp"
+                    android:layout_marginTop="5dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:gravity="start|center_vertical"
                     android:text="@string/stream_sidebar_stats"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     android:textColor="@color/stream_text"
                     app:cornerRadius="12dp"
                     app:icon="@drawable/ic_stats"
-                    app:iconPadding="10dp"
-                    app:iconSize="18dp"
+                    app:iconPadding="8dp"
+                    app:iconSize="16dp"
                     app:iconTint="@color/stream_text"
                     app:strokeColor="@color/ps_outline"
                     app:strokeWidth="1dp" />
@@ -214,18 +267,18 @@
                     android:id="@+id/pipButton"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
-                    android:layout_marginTop="6dp"
+                    android:layout_height="38dp"
+                    android:layout_marginTop="5dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:gravity="start|center_vertical"
                     android:text="@string/stream_pip_content_description"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     android:textColor="@color/stream_text"
                     app:cornerRadius="12dp"
                     app:icon="@drawable/ic_pip"
-                    app:iconPadding="10dp"
-                    app:iconSize="18dp"
+                    app:iconPadding="8dp"
+                    app:iconSize="16dp"
                     app:iconTint="@color/stream_text"
                     app:strokeColor="@color/ps_outline"
                     app:strokeWidth="1dp" />
@@ -234,18 +287,18 @@
                     android:id="@+id/disconnectButton"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
-                    android:layout_marginTop="6dp"
+                    android:layout_height="38dp"
+                    android:layout_marginTop="5dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:gravity="start|center_vertical"
                     android:text="@string/action_quit_session"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     android:textColor="#FF7B7B"
                     app:cornerRadius="12dp"
                     app:icon="@drawable/ic_close"
-                    app:iconPadding="10dp"
-                    app:iconSize="18dp"
+                    app:iconPadding="8dp"
+                    app:iconSize="16dp"
                     app:iconTint="#FF7B7B"
                     app:strokeColor="#55FF5252"
                     app:strokeWidth="1dp" />
@@ -255,12 +308,12 @@
         <!-- Opposite-side (right) contextual settings sub-panel -->
         <ScrollView
             android:id="@+id/rightSubPanel"
-            android:layout_width="244dp"
+            android:layout_width="256dp"
             android:layout_height="wrap_content"
             android:layout_gravity="end|center_vertical"
             android:layout_marginEnd="14dp"
-            android:layout_marginTop="14dp"
-            android:layout_marginBottom="14dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
             android:background="@drawable/bg_stream_sidebar"
             android:clickable="true"
             android:focusable="true"
@@ -293,6 +346,67 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/stream_renderer_title"
+                        android:textColor="@color/stream_text"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/rendererBackendToggle"
+                        android:layout_width="match_parent"
+                        android:layout_height="36dp"
+                        android:layout_marginTop="4dp"
+                        app:singleSelection="true"
+                        app:selectionRequired="true"
+                        app:checkedButton="@id/renderer_opengl_button">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/renderer_opengl_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            android:text="@string/stream_renderer_opengl"
+                            android:textSize="10sp"
+                            android:textColor="@color/stream_text"
+                            app:strokeColor="@color/ps_outline" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/renderer_vulkan_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            android:text="@string/stream_renderer_vulkan"
+                            android:textSize="10sp"
+                            android:textColor="@color/stream_text"
+                            app:strokeColor="@color/ps_outline" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/renderer_surface_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            android:text="@string/stream_renderer_surface"
+                            android:textSize="10sp"
+                            android:textColor="@color/stream_text"
+                            app:strokeColor="@color/ps_outline" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:text="@string/stream_frame_gen_title"
                         android:textColor="@color/stream_text"
@@ -302,8 +416,8 @@
                     <com.google.android.material.button.MaterialButtonToggleGroup
                         android:id="@+id/frameGenToggle"
                         android:layout_width="match_parent"
-                        android:layout_height="38dp"
-                        android:layout_marginTop="6dp"
+                        android:layout_height="36dp"
+                        android:layout_marginTop="4dp"
                         app:singleSelection="true"
                         app:selectionRequired="true"
                         app:checkedButton="@id/fg_off_button">
@@ -355,91 +469,15 @@
                         android:id="@+id/frameGenStatusText"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="3dp"
                         android:text="@string/stream_frame_gen_hint"
                         android:textColor="#99FFFFFF"
                         android:textSize="10sp" />
 
                     <TextView
-                        android:id="@+id/sharpeningSectionTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="@string/stream_sharpening_content_description"
-                        android:textColor="@color/stream_text"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/sharpeningToggle"
-                        android:layout_width="match_parent"
-                        android:layout_height="38dp"
-                        android:layout_marginTop="6dp"
-                        app:singleSelection="true"
-                        app:selectionRequired="true"
-                        app:checkedButton="@id/sharpen_off_button">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/sharpen_off_button"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:padding="0dp"
-                            android:text="@string/stream_fg_off"
-                            android:textSize="10sp"
-                            android:textColor="@color/stream_text"
-                            app:strokeColor="@color/ps_outline" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/sharpen_low_button"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:padding="0dp"
-                            android:text="1"
-                            android:textSize="11sp"
-                            android:textColor="@color/stream_text"
-                            app:strokeColor="@color/ps_outline" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/sharpen_med_button"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:padding="0dp"
-                            android:text="2"
-                            android:textSize="11sp"
-                            android:textColor="@color/stream_text"
-                            app:strokeColor="@color/ps_outline" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/sharpen_high_button"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:padding="0dp"
-                            android:text="3"
-                            android:textSize="11sp"
-                            android:textColor="@color/stream_text"
-                            app:strokeColor="@color/ps_outline" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="10dp"
                         android:text="@string/stream_display_mode_title"
                         android:textColor="@color/stream_text"
                         android:textSize="12sp"
@@ -448,8 +486,8 @@
                     <com.google.android.material.button.MaterialButtonToggleGroup
                         android:id="@+id/displayModeToggle"
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
-                        android:layout_marginTop="6dp"
+                        android:layout_height="36dp"
+                        android:layout_marginTop="4dp"
                         app:singleSelection="true"
                         app:selectionRequired="true"
                         app:checkedButton="@id/display_mode_normal_button">
@@ -514,6 +552,164 @@
                             app:iconTint="@color/stream_material_button_icon_tint"
                             app:strokeColor="@color/ps_outline" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <TextView
+                        android:id="@+id/zoomLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="@color/stream_text"
+                        android:textSize="11sp" />
+
+                    <SeekBar
+                        android:id="@+id/zoomSeekBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="50"
+                        android:progress="20" />
+
+                    <LinearLayout
+                        android:id="@+id/openGlEffectsSection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/sharpeningSectionTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/stream_sharpening_content_description"
+                            android:textColor="@color/stream_text"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.button.MaterialButtonToggleGroup
+                            android:id="@+id/sharpeningToggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:layout_marginTop="4dp"
+                            app:singleSelection="true"
+                            app:selectionRequired="true"
+                            app:checkedButton="@id/sharpen_off_button">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/sharpen_off_button"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:padding="0dp"
+                                android:text="@string/stream_fg_off"
+                                android:textSize="10sp"
+                                android:textColor="@color/stream_text"
+                                app:strokeColor="@color/ps_outline" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/sharpen_low_button"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:padding="0dp"
+                                android:text="1"
+                                android:textSize="11sp"
+                                android:textColor="@color/stream_text"
+                                app:strokeColor="@color/ps_outline" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/sharpen_med_button"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:padding="0dp"
+                                android:text="2"
+                                android:textSize="11sp"
+                                android:textColor="@color/stream_text"
+                                app:strokeColor="@color/ps_outline" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/sharpen_high_button"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:padding="0dp"
+                                android:text="3"
+                                android:textSize="11sp"
+                                android:textColor="@color/stream_text"
+                                app:strokeColor="@color/ps_outline" />
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                        <TextView
+                            android:id="@+id/brightnessLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:textColor="@color/stream_text"
+                            android:textSize="11sp" />
+
+                        <SeekBar
+                            android:id="@+id/brightnessSeekBar"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:max="100"
+                            android:progress="50" />
+
+                        <TextView
+                            android:id="@+id/contrastLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/stream_text"
+                            android:textSize="11sp" />
+
+                        <SeekBar
+                            android:id="@+id/contrastSeekBar"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:max="100"
+                            android:progress="50" />
+
+                        <TextView
+                            android:id="@+id/saturationLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/stream_text"
+                            android:textSize="11sp" />
+
+                        <SeekBar
+                            android:id="@+id/saturationSeekBar"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:max="200"
+                            android:progress="100" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/resetColorsButton"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:layout_marginTop="6dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="@string/stream_reset_colors"
+                            android:textSize="11sp"
+                            android:textColor="@color/stream_text"
+                            app:cornerRadius="10dp"
+                            app:strokeColor="@color/ps_outline"
+                            app:strokeWidth="1dp" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <!-- Sub-panel: Controls -->
@@ -550,11 +746,20 @@
                         android:textSize="13sp"
                         android:textColor="@color/stream_text" />
 
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/gamepadOnlySwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/stream_gamepad_only_mode"
+                        android:textSize="13sp"
+                        android:textColor="@color/stream_text" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/controlLayoutButton"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
-                        android:layout_height="42dp"
+                        android:layout_height="40dp"
                         android:layout_marginTop="12dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
@@ -586,13 +791,13 @@
                         android:id="@+id/audioMuteButton"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
-                        android:layout_height="42dp"
-                        android:layout_marginTop="12dp"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="10dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:gravity="start|center_vertical"
                         android:text="@string/stream_audio_mute_content_description"
-                        android:textSize="13sp"
+                        android:textSize="12sp"
                         android:textColor="@color/stream_text"
                         app:cornerRadius="12dp"
                         app:icon="@drawable/ic_volume"
@@ -602,17 +807,38 @@
                         app:strokeColor="@color/ps_outline"
                         app:strokeWidth="1dp" />
 
+                    <TextView
+                        android:id="@+id/audioVolumeLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:textColor="@color/stream_text"
+                        android:textSize="11sp" />
+
+                    <SeekBar
+                        android:id="@+id/audioVolumeSeekBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="150"
+                        android:progress="100" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginBottom="8dp"
+                        android:background="#26FFFFFF" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/micToggleButton"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
-                        android:layout_height="42dp"
-                        android:layout_marginTop="8dp"
+                        android:layout_height="40dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:gravity="start|center_vertical"
                         android:text="@string/stream_mic_toggle_content_description"
-                        android:textSize="13sp"
+                        android:textSize="12sp"
                         android:textColor="@color/stream_text"
                         app:cornerRadius="12dp"
                         app:icon="@drawable/ic_mic_off"
@@ -621,6 +847,30 @@
                         app:iconTint="@color/stream_text"
                         app:strokeColor="@color/ps_outline"
                         app:strokeWidth="1dp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/micPttSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/stream_mic_ptt"
+                        android:textSize="12sp"
+                        android:textColor="@color/stream_text" />
+
+                    <TextView
+                        android:id="@+id/micGainLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:textColor="@color/stream_text"
+                        android:textSize="11sp" />
+
+                    <SeekBar
+                        android:id="@+id/micGainSeekBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="150"
+                        android:progress="50" />
                 </LinearLayout>
 
             </FrameLayout>

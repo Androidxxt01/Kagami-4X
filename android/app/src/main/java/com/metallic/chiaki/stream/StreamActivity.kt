@@ -16,6 +16,7 @@ import android.util.Rational
 import android.view.*
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -194,9 +195,37 @@ class StreamActivity : AppCompatActivity()
 			viewModel.toggleStatsOverlayEnabled()
 		}
 
-		micStreamer = MicrophoneStreamer { viewModel.session.activeSession }
-		binding.micToggleButton.setOnClickListener {
-			toggleMicrophone()
+		viewModel.input.toggleSidebarCallback = {
+			if(binding.overlay.isVisible)
+				hideOverlay()
+			else
+				showOverlay()
+		}
+
+		micStreamer = MicrophoneStreamer { viewModel.session.activeSession }.also {
+			it.gain = viewModel.preferences.micGainPercent / 100.0f
+		}
+		setupAudioSubPanelUi()
+
+		binding.psButton.setOnClickListener {
+			hideOverlay()
+			triggerVirtualPsButton(longPress = false)
+		}
+		binding.psButton.setOnLongClickListener {
+			hideOverlay()
+			triggerVirtualPsButton(longPress = true)
+			true
+		}
+
+		binding.sendTextButton.setOnClickListener {
+			hideOverlay()
+			showSendTextDialog()
+		}
+
+		binding.gamepadOnlySwitch.isChecked = viewModel.preferences.gamepadOnlyMode
+		binding.gamepadOnlySwitch.setOnCheckedChangeListener { _, isChecked ->
+			viewModel.preferences.gamepadOnlyMode = isChecked
+			applyGamepadOnlyMode(isChecked)
 		}
 
 		binding.pipButton.isVisible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -207,7 +236,10 @@ class StreamActivity : AppCompatActivity()
 		}
 
 		binding.disconnectButton.setOnClickListener {
-			finish()
+			if(viewModel.preferences.askSleepOnDisconnect)
+				showDisconnectDialog()
+			else
+				finish()
 		}
 
 		binding.closeSidebarButton.setOnClickListener {
@@ -241,8 +273,8 @@ class StreamActivity : AppCompatActivity()
 			runCatching { ZeroFgNative.isVulkan13Supported() }.getOrDefault(false)
 
 		val initialFgMode = if(vulkan13Supported) viewModel.preferences.frameGenerationMode else 0
-		setupVideoRenderer(initialFgMode)
 		setupVideoSubPanelUi(initialFgMode)
+		applyGamepadOnlyMode(viewModel.preferences.gamepadOnlyMode)
 
 		val savedDisplayBtn = when(viewModel.preferences.streamDisplayMode)
 		{
@@ -277,8 +309,213 @@ class StreamActivity : AppCompatActivity()
 		}
 	}
 
+	private fun triggerVirtualPsButton(longPress: Boolean)
+	{
+		viewModel.input.psButtonOverride = true
+		uiVisibilityHandler.postDelayed({
+			viewModel.input.psButtonOverride = false
+		}, if(longPress) 1100L else 140L)
+	}
+
+	private fun showSendTextDialog()
+	{
+		val input = EditText(this).apply {
+			hint = getString(R.string.stream_send_text_hint)
+			setSingleLine(false)
+		}
+		val pad = (16 * resources.displayMetrics.density).toInt()
+		val container = FrameLayout(this).apply {
+			setPadding(pad, pad / 2, pad, 0)
+			addView(input)
+		}
+		MaterialAlertDialogBuilder(this)
+			.setTitle(R.string.stream_send_text_title)
+			.setView(container)
+			.setPositiveButton(R.string.stream_send_text_action) { _, _ ->
+				val text = input.text?.toString() ?: ""
+				if(text.isNotEmpty())
+				{
+					viewModel.session.activeSession?.sendKeyboardText(text)
+					Toast.makeText(this, R.string.stream_send_text_sent, Toast.LENGTH_SHORT).show()
+				}
+				hideSystemUI()
+			}
+			.setNegativeButton(android.R.string.cancel) { _, _ -> hideSystemUI() }
+			.setOnCancelListener { hideSystemUI() }
+			.show()
+	}
+
+	private fun showDisconnectDialog()
+	{
+		MaterialAlertDialogBuilder(this)
+			.setTitle(R.string.stream_disconnect_dialog_title)
+			.setMessage(R.string.stream_disconnect_dialog_message)
+			.setPositiveButton(R.string.stream_disconnect_only) { _, _ ->
+				finish()
+			}
+			.setNeutralButton(R.string.stream_disconnect_sleep) { _, _ ->
+				viewModel.session.activeSession?.gotoBed()
+				uiVisibilityHandler.postDelayed({ finish() }, 350L)
+			}
+			.setNegativeButton(android.R.string.cancel) { _, _ ->
+				hideSystemUI()
+			}
+			.show()
+	}
+
+	private fun applyGamepadOnlyMode(enabled: Boolean)
+	{
+		binding.aspectRatioLayout.isVisible = !enabled
+		binding.gamepadOnlyBanner.isVisible = enabled
+		if(enabled)
+		{
+			zeroFgRenderer?.detach()
+			zeroFgRenderer = null
+			glVideoRenderer?.detach()
+			glVideoRenderer = null
+			viewModel.session.setExternalSurface(null)
+		}
+		else
+		{
+			val fgMode = if(vulkan13Supported) viewModel.preferences.frameGenerationMode else 0
+			setupVideoRenderer(fgMode, viewModel.preferences.videoRendererBackend)
+		}
+	}
+
+	@android.annotation.SuppressLint("ClickableViewAccessibility")
+	private fun setupAudioSubPanelUi()
+	{
+		val vol = viewModel.preferences.audioVolume
+		binding.audioVolumeLabel.text = getString(R.string.stream_volume_label, vol)
+		binding.audioVolumeSeekBar.progress = vol
+		binding.audioVolumeSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+			override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean)
+			{
+				binding.audioVolumeLabel.text = getString(R.string.stream_volume_label, progress)
+				if(fromUser)
+				{
+					viewModel.preferences.audioVolume = progress
+					viewModel.session.setAudioVolume(progress / 100.0f)
+				}
+			}
+			override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+			override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+		})
+
+		val gain = viewModel.preferences.micGainPercent
+		binding.micGainLabel.text = getString(R.string.stream_mic_gain_label, gain)
+		binding.micGainSeekBar.progress = (gain - 50).coerceIn(0, 150)
+		binding.micGainSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+			override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean)
+			{
+				val pct = (progress + 50).coerceIn(50, 200)
+				binding.micGainLabel.text = getString(R.string.stream_mic_gain_label, pct)
+				if(fromUser)
+				{
+					viewModel.preferences.micGainPercent = pct
+					micStreamer?.gain = pct / 100.0f
+				}
+			}
+			override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+			override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+		})
+
+		binding.micPttSwitch.isChecked = viewModel.preferences.micPushToTalk
+		updateMicPttButtonState(viewModel.preferences.micPushToTalk)
+		binding.micPttSwitch.setOnCheckedChangeListener { _, isChecked ->
+			viewModel.preferences.micPushToTalk = isChecked
+			if(isChecked && micStreamer?.isActive == true)
+			{
+				micStreamer?.stop()
+				updateMicButtonUi(false)
+			}
+			updateMicPttButtonState(isChecked)
+		}
+
+		binding.micToggleButton.setOnClickListener {
+			if(!viewModel.preferences.micPushToTalk)
+				toggleMicrophone()
+		}
+		binding.micToggleButton.setOnTouchListener { _, event ->
+			if(!viewModel.preferences.micPushToTalk)
+				return@setOnTouchListener false
+			when(event.actionMasked)
+			{
+				MotionEvent.ACTION_DOWN ->
+				{
+					if(ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+						startMicrophone()
+					else
+						micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+					true
+				}
+				MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+				{
+					micStreamer?.stop()
+					updateMicButtonUi(false)
+					true
+				}
+				else -> false
+			}
+		}
+	}
+
+	private fun updateMicPttButtonState(ptt: Boolean)
+	{
+		binding.micToggleButton.setText(
+			if(ptt) R.string.stream_mic_ptt_hint else R.string.stream_mic_toggle_content_description
+		)
+	}
+
 	private fun setupVideoSubPanelUi(currentFgMode: Int)
 	{
+		binding.rendererVulkanButton.isEnabled = vulkan13Supported
+		val savedBackend = viewModel.preferences.videoRendererBackend
+		val effectiveBackend = if(savedBackend == "vulkan" && !vulkan13Supported) "opengl" else savedBackend
+
+		updatingFrameGenUi = true
+		binding.rendererBackendToggle.check(
+			when(effectiveBackend)
+			{
+				"vulkan" -> R.id.renderer_vulkan_button
+				"surface" -> R.id.renderer_surface_button
+				else -> R.id.renderer_opengl_button
+			}
+		)
+		updatingFrameGenUi = false
+
+		binding.rendererBackendToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+			if(!isChecked || updatingFrameGenUi) return@addOnButtonCheckedListener
+			val backend = when(checkedId)
+			{
+				R.id.renderer_vulkan_button -> "vulkan"
+				R.id.renderer_surface_button -> "surface"
+				else -> "opengl"
+			}
+			if(backend == "vulkan" && !vulkan13Supported)
+			{
+				Toast.makeText(this, R.string.stream_vulkan_fallback, Toast.LENGTH_SHORT).show()
+				updatingFrameGenUi = true
+				binding.rendererBackendToggle.check(R.id.renderer_opengl_button)
+				updatingFrameGenUi = false
+				return@addOnButtonCheckedListener
+			}
+			viewModel.preferences.videoRendererBackend = backend
+			if(!viewModel.preferences.gamepadOnlyMode)
+			{
+				val fgMode = if(backend == "vulkan") viewModel.preferences.frameGenerationMode else 0
+				if(backend != "vulkan" && viewModel.preferences.frameGenerationMode != 0)
+				{
+					viewModel.preferences.frameGenerationMode = 0
+					updatingFrameGenUi = true
+					binding.frameGenToggle.check(R.id.fg_off_button)
+					updatingFrameGenUi = false
+				}
+				setupVideoRenderer(fgMode, backend)
+			}
+			updateOpenGlEffectsVisibility()
+		}
+
 		binding.fg2xButton.isEnabled = vulkan13Supported
 		binding.fg3xButton.isEnabled = vulkan13Supported
 		val diag = if(!isHdrStream && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
@@ -323,9 +560,23 @@ class StreamActivity : AppCompatActivity()
 			applyFrameGenerationMode(mode)
 		}
 
-		val sharpeningVisible = !isHdrStream && currentFgMode == 0
-		binding.sharpeningSectionTitle.isVisible = sharpeningVisible
-		binding.sharpeningToggle.isVisible = sharpeningVisible
+		// Fine Zoom / Overscan (80% - 130%)
+		val savedZoom = viewModel.preferences.videoZoomPercent
+		binding.aspectRatioLayout.scalePercent = savedZoom
+		binding.zoomLabel.text = getString(R.string.stream_zoom_label, savedZoom)
+		binding.zoomSeekBar.progress = (savedZoom - 80).coerceIn(0, 50)
+		binding.zoomSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+			override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean)
+			{
+				val pct = (progress + 80).coerceIn(80, 130)
+				binding.zoomLabel.text = getString(R.string.stream_zoom_label, pct)
+				binding.aspectRatioLayout.scalePercent = pct
+				if(fromUser) viewModel.preferences.videoZoomPercent = pct
+			}
+			override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+			override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+		})
+
 		binding.sharpeningToggle.check(
 			when(viewModel.preferences.videoSharpening)
 			{
@@ -347,43 +598,147 @@ class StreamActivity : AppCompatActivity()
 			viewModel.preferences.videoSharpening = level
 			glVideoRenderer?.sharpness = sharpeningFactorFor(level)
 		}
+
+		// Brightness (-50..+50), Contrast (50..150%), Saturation (0..200%)
+		fun syncColorUi()
+		{
+			val b = viewModel.preferences.videoBrightness
+			val c = viewModel.preferences.videoContrast
+			val s = viewModel.preferences.videoSaturation
+			binding.brightnessLabel.text = getString(R.string.stream_brightness_label, b)
+			binding.brightnessSeekBar.progress = (b + 50).coerceIn(0, 100)
+			binding.contrastLabel.text = getString(R.string.stream_contrast_label, c)
+			binding.contrastSeekBar.progress = (c - 50).coerceIn(0, 100)
+			binding.saturationLabel.text = getString(R.string.stream_saturation_label, s)
+			binding.saturationSeekBar.progress = s.coerceIn(0, 200)
+			glVideoRenderer?.let {
+				it.brightness = b / 100.0f
+				it.contrast = c / 100.0f
+				it.saturation = s / 100.0f
+			}
+		}
+		syncColorUi()
+
+		binding.brightnessSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+			override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean)
+			{
+				val b = (progress - 50).coerceIn(-50, 50)
+				binding.brightnessLabel.text = getString(R.string.stream_brightness_label, b)
+				if(fromUser)
+				{
+					viewModel.preferences.videoBrightness = b
+					glVideoRenderer?.brightness = b / 100.0f
+				}
+			}
+			override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+			override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+		})
+
+		binding.contrastSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+			override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean)
+			{
+				val c = (progress + 50).coerceIn(50, 150)
+				binding.contrastLabel.text = getString(R.string.stream_contrast_label, c)
+				if(fromUser)
+				{
+					viewModel.preferences.videoContrast = c
+					glVideoRenderer?.contrast = c / 100.0f
+				}
+			}
+			override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+			override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+		})
+
+		binding.saturationSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+			override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean)
+			{
+				val s = progress.coerceIn(0, 200)
+				binding.saturationLabel.text = getString(R.string.stream_saturation_label, s)
+				if(fromUser)
+				{
+					viewModel.preferences.videoSaturation = s
+					glVideoRenderer?.saturation = s / 100.0f
+				}
+			}
+			override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+			override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+		})
+
+		binding.resetColorsButton.setOnClickListener {
+			viewModel.preferences.videoBrightness = 0
+			viewModel.preferences.videoContrast = 100
+			viewModel.preferences.videoSaturation = 100
+			viewModel.preferences.videoZoomPercent = 100
+			binding.aspectRatioLayout.scalePercent = 100
+			binding.zoomLabel.text = getString(R.string.stream_zoom_label, 100)
+			binding.zoomSeekBar.progress = 20
+			syncColorUi()
+		}
+
+		updateOpenGlEffectsVisibility()
+	}
+
+	private fun updateOpenGlEffectsVisibility()
+	{
+		val showOpenGl = !isHdrStream &&
+			viewModel.preferences.frameGenerationMode == 0 &&
+			viewModel.preferences.videoRendererBackend == "opengl"
+		binding.openGlEffectsSection.isVisible = showOpenGl
 	}
 
 	private fun applyFrameGenerationMode(mode: Int)
 	{
-		val activeFg = zeroFgRenderer
-		if(mode >= 2 && activeFg != null)
-		{
-			activeFg.multiplier = mode
+		if(viewModel.preferences.gamepadOnlyMode)
 			return
+		val activeFg = zeroFgRenderer
+		if(activeFg != null)
+		{
+			if(mode >= 2)
+			{
+				activeFg.multiplier = mode
+				return
+			}
+			else if(viewModel.preferences.videoRendererBackend == "vulkan")
+			{
+				activeFg.multiplier = 1
+				updateOpenGlEffectsVisibility()
+				return
+			}
 		}
-		setupVideoRenderer(mode)
-		val sharpeningVisible = !isHdrStream && mode == 0
-		binding.sharpeningSectionTitle.isVisible = sharpeningVisible
-		binding.sharpeningToggle.isVisible = sharpeningVisible
+		val backend = if(mode >= 2) "vulkan" else viewModel.preferences.videoRendererBackend
+		if(mode >= 2)
+		{
+			updatingFrameGenUi = true
+			binding.rendererBackendToggle.check(R.id.renderer_vulkan_button)
+			updatingFrameGenUi = false
+		}
+		setupVideoRenderer(mode, backend)
+		updateOpenGlEffectsVisibility()
 	}
 
-	private fun setupVideoRenderer(fgMode: Int)
+	private fun setupVideoRenderer(fgMode: Int, backend: String)
 	{
 		zeroFgRenderer?.detach()
 		zeroFgRenderer = null
 		glVideoRenderer?.detach()
 		glVideoRenderer = null
 
-		if(isHdrStream)
+		if(isHdrStream || backend == "surface")
 		{
 			viewModel.session.attachToSurfaceView(binding.surfaceView)
 			return
 		}
 
-		if(fgMode >= 2 && vulkan13Supported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+		val useVulkan = (fgMode >= 2 || backend == "vulkan") && vulkan13Supported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+		if(useVulkan)
 		{
 			val profile = viewModel.session.connectInfo.videoProfile
+			val mult = if(fgMode >= 2) fgMode else 1
 			val fg = ZeroFgSurfaceRenderer(
 				surfaceView = binding.surfaceView,
 				videoWidth = profile.width,
 				videoHeight = profile.height,
-				initialMultiplier = fgMode,
+				initialMultiplier = mult,
 				onDecoderSurfaceChanged = { decoderSurface ->
 					runOnUiThread {
 						viewModel.session.setExternalSurface(decoderSurface)
@@ -392,16 +747,19 @@ class StreamActivity : AppCompatActivity()
 				onFallbackRequired = {
 					vulkan13Supported = false
 					viewModel.preferences.frameGenerationMode = 0
+					if(viewModel.preferences.videoRendererBackend == "vulkan")
+						viewModel.preferences.videoRendererBackend = "opengl"
 					updatingFrameGenUi = true
 					binding.frameGenToggle.check(R.id.fg_off_button)
+					binding.rendererBackendToggle.check(R.id.renderer_opengl_button)
 					updatingFrameGenUi = false
 					binding.fg2xButton.isEnabled = false
 					binding.fg3xButton.isEnabled = false
+					binding.rendererVulkanButton.isEnabled = false
 					binding.frameGenStatusText.setText(R.string.stream_frame_gen_unavailable)
-					binding.sharpeningSectionTitle.isVisible = true
-					binding.sharpeningToggle.isVisible = true
-					Toast.makeText(this, R.string.stream_frame_gen_fallback, Toast.LENGTH_LONG).show()
-					setupVideoRenderer(0)
+					updateOpenGlEffectsVisibility()
+					Toast.makeText(this, R.string.stream_vulkan_fallback, Toast.LENGTH_LONG).show()
+					setupVideoRenderer(0, "opengl")
 				}
 			)
 			fg.attach()
@@ -415,6 +773,9 @@ class StreamActivity : AppCompatActivity()
 			}
 		}
 		renderer.sharpness = sharpeningFactorFor(viewModel.preferences.videoSharpening)
+		renderer.brightness = viewModel.preferences.videoBrightness / 100.0f
+		renderer.contrast = viewModel.preferences.videoContrast / 100.0f
+		renderer.saturation = viewModel.preferences.videoSaturation / 100.0f
 		renderer.attach()
 		glVideoRenderer = renderer
 	}

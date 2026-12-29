@@ -35,6 +35,9 @@ class MicrophoneStreamer(private val sessionProvider: () -> Session?)
 	private var captureThread: Thread? = null
 	private var connected = false
 
+	@Volatile
+	var gain: Float = 1.0f
+
 	val isActive: Boolean get() = active.get()
 
 	@SuppressLint("MissingPermission")
@@ -119,12 +122,13 @@ class MicrophoneStreamer(private val sessionProvider: () -> Session?)
 					if(readTotal != FRAME_SAMPLES || !active.get())
 						continue
 
+					val g = gain.coerceIn(0.25f, 2.5f)
 					byteOrderBuf.clear()
 					for(i in 0 until FRAME_SAMPLES)
 					{
-						val s = monoBuf[i]
-						byteOrderBuf.putShort(s)
-						byteOrderBuf.putShort(s)
+						val scaled = (monoBuf[i] * g).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+						byteOrderBuf.putShort(scaled)
+						byteOrderBuf.putShort(scaled)
 					}
 
 					val inIndex = encoder.dequeueInputBuffer(10_000)
