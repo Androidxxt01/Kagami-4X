@@ -69,6 +69,7 @@ class StreamActivity : AppCompatActivity()
 	private var specialControlsVisibilityOverride: Boolean? = null
 	private var rumbleController: RumbleController? = null
 	private var micStreamer: MicrophoneStreamer? = null
+	private var glVideoRenderer: GlVideoSurfaceRenderer? = null
 	private var activityResumed = false
 	private var lastStats: VideoStats? = null
 	private var lastStatsTimeMs: Long = 0L
@@ -209,13 +210,63 @@ class StreamActivity : AppCompatActivity()
 			enterPipMode()
 		}
 
-		binding.displayModeToggle.addOnButtonCheckedListener { _, _, _ ->
+		binding.overlayMenuButton.setOnClickListener {
+			if(binding.overlay.visibility == View.VISIBLE && binding.overlay.alpha > 0.5f)
+				hideOverlay()
+			else
+				showOverlay()
+		}
+
+		val isHdrStream = connectInfo.videoProfile.codec == Codec.CODEC_H265_HDR
+		if(!isHdrStream)
+		{
+			val renderer = GlVideoSurfaceRenderer(binding.surfaceView) { decoderSurface ->
+				runOnUiThread {
+					viewModel.session.setExternalSurface(decoderSurface)
+				}
+			}
+			renderer.sharpness = sharpeningFactorFor(viewModel.preferences.videoSharpening)
+			renderer.attach()
+			glVideoRenderer = renderer
+		}
+		else
+		{
+			// Preserve native 10-bit HDR10 hardware surface path
+			viewModel.session.attachToSurfaceView(binding.surfaceView)
+		}
+
+		updateSharpeningButtonUi(viewModel.preferences.videoSharpening)
+		binding.sharpeningButton.isVisible = !isHdrStream
+		binding.sharpeningButton.setOnClickListener {
+			val next = (viewModel.preferences.videoSharpening + 1) % 4
+			viewModel.preferences.videoSharpening = next
+			glVideoRenderer?.sharpness = sharpeningFactorFor(next)
+			updateSharpeningButtonUi(next)
+			Toast.makeText(this, sharpeningLabelRes(next), Toast.LENGTH_SHORT).show()
+			showOverlay()
+		}
+
+		val savedDisplayBtn = when(viewModel.preferences.streamDisplayMode)
+		{
+			"zoom" -> R.id.display_mode_zoom_button
+			"stretch" -> R.id.display_mode_stretch_button
+			"top" -> R.id.display_mode_top_button
+			else -> R.id.display_mode_normal_button
+		}
+		binding.displayModeToggle.check(savedDisplayBtn)
+		binding.displayModeToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+			if(!isChecked) return@addOnButtonCheckedListener
+			viewModel.preferences.streamDisplayMode = when(checkedId)
+			{
+				R.id.display_mode_zoom_button -> "zoom"
+				R.id.display_mode_stretch_button -> "stretch"
+				R.id.display_mode_top_button -> "top"
+				else -> "fit"
+			}
 			adjustStreamViewAspect()
 			showOverlay()
 		}
 
-		//viewModel.session.attachToTextureView(textureView)
-		viewModel.session.attachToSurfaceView(binding.surfaceView)
 		viewModel.session.state.observe(this, Observer { this.stateChanged(it) })
 		adjustStreamViewAspect()
 
@@ -285,18 +336,43 @@ class StreamActivity : AppCompatActivity()
 		}
 	}
 
+	private fun sharpeningFactorFor(level: Int): Float = when(level)
+	{
+		1 -> 0.35f
+		2 -> 0.70f
+		3 -> 1.00f
+		else -> 0.0f
+	}
+
+	private fun sharpeningLabelRes(level: Int): Int = when(level)
+	{
+		1 -> R.string.stream_sharpening_low
+		2 -> R.string.stream_sharpening_medium
+		3 -> R.string.stream_sharpening_high
+		else -> R.string.stream_sharpening_off
+	}
+
+	private fun updateSharpeningButtonUi(level: Int)
+	{
+		val activeTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.primary))
+		val idleTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.stream_text))
+		binding.sharpeningButton.iconTint = if(level > 0) activeTint else idleTint
+	}
+
 	override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration)
 	{
 		super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
 		if(isInPictureInPictureMode)
 		{
 			binding.overlay.visibility = View.GONE
+			binding.overlayMenuButton.visibility = View.GONE
 			binding.statsOverlayTextView.visibility = View.GONE
 			supportFragmentManager.findFragmentById(R.id.controlsFragment)?.view?.visibility = View.GONE
 			supportFragmentManager.findFragmentById(R.id.touchpadOnlyFragment)?.view?.visibility = View.GONE
 		}
 		else
 		{
+			binding.overlayMenuButton.visibility = View.VISIBLE
 			binding.statsOverlayTextView.isVisible = viewModel.statsOverlayEnabled.value == true
 			applySpecialControlsVisibilityMode()
 			hideSystemUI()
@@ -402,6 +478,8 @@ class StreamActivity : AppCompatActivity()
 		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
 		uiVisibilityHandler.removeCallbacks(statsPollRunnable)
 		micStreamer?.stop()
+		glVideoRenderer?.detach()
+		glVideoRenderer = null
 		rumbleController?.cancel()
 		dialog?.dismiss()
 		dialog = null
@@ -631,8 +709,19 @@ class StreamActivity : AppCompatActivity()
 	private fun adjustSurfaceViewAspect()
 	{
 		val videoProfile = viewModel.session.connectInfo.videoProfile
+		val mode = TransformMode.fromButton(binding.displayModeToggle.checkedButtonId)
 		binding.aspectRatioLayout.aspectRatio = videoProfile.width.toFloat() / videoProfile.height.toFloat()
-		binding.aspectRatioLayout.mode = TransformMode.fromButton(binding.displayModeToggle.checkedButtonId)
+		binding.aspectRatioLayout.mode = mode
+		val lp = binding.aspectRatioLayout.layoutParams as? FrameLayout.LayoutParams
+		if(lp != null)
+		{
+			val desiredGravity = if(mode == TransformMode.TOP) (Gravity.TOP or Gravity.CENTER_HORIZONTAL) else Gravity.CENTER
+			if(lp.gravity != desiredGravity)
+			{
+				lp.gravity = desiredGravity
+				binding.aspectRatioLayout.layoutParams = lp
+			}
+		}
 	}
 
 	private fun adjustStreamViewAspect() = adjustSurfaceViewAspect()
@@ -645,7 +734,8 @@ enum class TransformMode
 {
 	FIT,
 	STRETCH,
-	ZOOM;
+	ZOOM,
+	TOP;
 
 	companion object
 	{
@@ -654,6 +744,7 @@ enum class TransformMode
 			{
 				R.id.display_mode_stretch_button -> STRETCH
 				R.id.display_mode_zoom_button -> ZOOM
+				R.id.display_mode_top_button -> TOP
 				else -> FIT
 			}
 	}
@@ -672,7 +763,7 @@ class TextureViewTransform(private val videoProfile: ConnectVideoProfile, privat
 		{
 			TransformMode.STRETCH -> strechedResolution
 			TransformMode.ZOOM -> zoomedResolution
-			TransformMode.FIT -> normalResolution
+			TransformMode.FIT, TransformMode.TOP -> normalResolution
 		}
 
 	private val strechedResolution get() = Resolution(viewWidth, viewHeight)

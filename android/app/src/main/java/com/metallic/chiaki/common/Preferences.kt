@@ -36,7 +36,8 @@ class Preferences(context: Context)
 	enum class Codec(val value: String, @StringRes val title: Int, val codec: com.metallic.chiaki.lib.Codec)
 	{
 		CODEC_H264("h264", R.string.preferences_codec_title_h264, com.metallic.chiaki.lib.Codec.CODEC_H264),
-		CODEC_H265("h265", R.string.preferences_codec_title_h265, com.metallic.chiaki.lib.Codec.CODEC_H265)
+		CODEC_H265("h265", R.string.preferences_codec_title_h265, com.metallic.chiaki.lib.Codec.CODEC_H265),
+		CODEC_H265_HDR("h265_hdr", R.string.preferences_codec_title_h265_hdr, com.metallic.chiaki.lib.Codec.CODEC_H265_HDR)
 	}
 
 	companion object
@@ -227,4 +228,12 @@ class Preferences(context: Context)
 		else
 			it.copy(bitrate = bitrate)
 	}
+
+	var videoSharpening: Int
+		get() = sharedPreferences.getInt("stream_video_sharpening", 0).coerceIn(0, 3)
+		set(value) { sharedPreferences.edit().putInt("stream_video_sharpening", value.coerceIn(0, 3)).apply() }
+
+	var streamDisplayMode: String
+		get() = sharedPreferences.getString("stream_display_mode", "fit") ?: "fit"
+		set(value) { sharedPreferences.edit().putString("stream_display_mode", value).apply() }
 }

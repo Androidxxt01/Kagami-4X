@@ -188,6 +188,14 @@ void android_chiaki_video_decoder_set_surface(AndroidChiakiVideoDecoder *decoder
 	AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
 	AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, decoder->target_width);
 	AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, decoder->target_height);
+	if(decoder->target_codec == CHIAKI_CODEC_H265_HDR)
+	{
+		// Android MediaFormat constants: COLOR_STANDARD_BT2020=6, COLOR_TRANSFER_ST2084=6, COLOR_RANGE_LIMITED=2
+		AMediaFormat_setInt32(format, "color-standard", 6);
+		AMediaFormat_setInt32(format, "color-transfer", 6);
+		AMediaFormat_setInt32(format, "color-range", 2);
+		CHIAKI_LOGI(decoder->log, "Configuring MediaCodec for 10-bit HEVC HDR10 (BT.2020 / PQ)");
+	}
 	if(decoder->low_latency)
 	{
 		AMediaFormat_setInt32(format, "low-latency", 1);

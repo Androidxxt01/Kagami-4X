@@ -53,7 +53,7 @@ class AspectRatioFrameLayout @JvmOverloads constructor(context: Context, attrs: 
 					width = (height * aspectRatio).toInt()
 				else
 					height = (width / aspectRatio).toInt()
-			TransformMode.FIT ->
+			TransformMode.FIT, TransformMode.TOP ->
 				if(aspectDeformation > 0)
 					height = (width / aspectRatio).toInt()
 				else

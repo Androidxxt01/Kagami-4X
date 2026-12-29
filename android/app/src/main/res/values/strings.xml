@@ -169,6 +169,13 @@
     <string name="stream_mic_toggle_content_description">Toggle microphone voice chat</string>
     <string name="stream_mic_permission_denied">Microphone permission is required for voice chat.</string>
     <string name="stream_pip_content_description">Picture-in-Picture mode</string>
+    <string name="stream_menu_button_content_description">Show or hide stream controls bar</string>
+    <string name="stream_sharpening_content_description">GPU sharpening (CAS / FSR)</string>
+    <string name="stream_sharpening_off">GPU Sharpening: Off</string>
+    <string name="stream_sharpening_low">GPU Sharpening (CAS/FSR): Low</string>
+    <string name="stream_sharpening_medium">GPU Sharpening (CAS/FSR): Medium</string>
+    <string name="stream_sharpening_high">GPU Sharpening (CAS/FSR): High</string>
+    <string name="preferences_codec_title_h265_hdr">H.265 HDR10 (10-bit PS5)</string>
     <string name="preferences_logs_title">Session Logs</string>
     <string name="preferences_logs_summary">Collected log files from previous sessions for debugging</string>
     <string name="preferences_export_settings_title">Export Settings</string>

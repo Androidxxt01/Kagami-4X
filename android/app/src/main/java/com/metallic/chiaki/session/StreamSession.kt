@@ -238,6 +238,12 @@ class StreamSession(
 			textureView.setSurfaceTexture(surfaceTexture)
 	}
 
+	fun setExternalSurface(externalSurface: Surface?)
+	{
+		this.surface = externalSurface
+		session?.setSurface(externalSurface)
+	}
+
 	fun setLoginPin(pin: String)
 	{
 		session?.setLoginPin(pin)

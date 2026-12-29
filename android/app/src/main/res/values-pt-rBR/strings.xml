@@ -172,6 +172,13 @@
     <string name="stream_mic_toggle_content_description">Ativar ou mutar microfone (chat de voz)</string>
     <string name="stream_mic_permission_denied">Permissão de microfone necessária para o chat de voz.</string>
     <string name="stream_pip_content_description">Modo Picture-in-Picture (janela flutuante)</string>
+    <string name="stream_menu_button_content_description">Mostrar ou ocultar barra de controles</string>
+    <string name="stream_sharpening_content_description">Nitidez na GPU (CAS / FSR)</string>
+    <string name="stream_sharpening_off">Nitidez GPU: Desligada</string>
+    <string name="stream_sharpening_low">Nitidez GPU (CAS/FSR): Suave</string>
+    <string name="stream_sharpening_medium">Nitidez GPU (CAS/FSR): Média</string>
+    <string name="stream_sharpening_high">Nitidez GPU (CAS/FSR): Forte</string>
+    <string name="preferences_codec_title_h265_hdr">H.265 HDR10 (10-bit PS5)</string>
     <string name="preferences_logs_title">Logs de sessão</string>
     <string name="preferences_logs_summary">Arquivos de log coletados de sessões anteriores para depuração</string>
     <string name="preferences_export_settings_title">Exportar configurações</string>
