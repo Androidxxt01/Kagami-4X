@@ -47,7 +47,7 @@ class SettingsAboutFragment: Fragment(), TitleFragment
 				context.packageManager.getPackageInfo(context.packageName, 0)
 		}.getOrNull()
 
-		val versionName = packageInfo?.versionName ?: "1.0.0"
+		val versionName = packageInfo?.versionName ?: "0.1.0"
 		val versionCode = packageInfo?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 1L
 		binding.versionTextView.text = getString(R.string.about_version_format, versionName, versionCode)
 

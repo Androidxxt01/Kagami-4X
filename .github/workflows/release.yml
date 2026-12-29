@@ -1,0 +1,140 @@
+name: Official Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da release (ex: v0.1.0-beta)'
+        required: true
+        default: 'v0.1.0-beta'
+        type: string
+      release_name:
+        description: 'Título da release no GitHub'
+        required: false
+        default: 'Kagami 4X v0.1.0 (Beta)'
+        type: string
+      prerelease:
+        description: 'Marcar como Pre-release (Beta)'
+        required: false
+        default: true
+        type: boolean
+      abi_mode:
+        description: 'Arquiteturas do APK (all = universal, arm64-v8a = 64-bit)'
+        required: false
+        default: 'arm64-v8a'
+        type: choice
+        options:
+          - arm64-v8a
+          - all
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      ABI_MODE: ${{ inputs.abi_mode || 'arm64-v8a' }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_NAME: ${{ inputs.release_name || format('Kagami 4X {0}', inputs.tag || github.ref_name) }}
+      IS_PRERELEASE: ${{ inputs.prerelease != false }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
+
+      - name: Cache native build and ccache
+        uses: actions/cache@v4
+        with:
+          path: |
+            android/app/.cxx
+            android/app/build/intermediates/cxx
+            ~/.cache/ccache
+          key: ${{ runner.os }}-native-${{ env.ABI_MODE }}-${{ hashFiles('CMakeLists.txt', 'cmake/**/*.cmake', 'lib/**', 'android/app/CMakeLists.txt', 'android/app/src/main/cpp/**', 'android/app/build.gradle') }}
+          restore-keys: |
+            ${{ runner.os }}-native-${{ env.ABI_MODE }}-
+            ${{ runner.os }}-native-
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.3'
+          cache: false
+
+      - name: Cache Go modules and gomobile
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/go/bin
+            ~/.cache/go-build
+          key: ${{ runner.os }}-go-tailscale-${{ hashFiles('android/kagami-tailscale/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-tailscale-
+
+      - name: Install Android NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build embedded Tailscale AAR
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          export PATH="$HOME/go/bin:$(go env GOPATH)/bin:$PATH"
+          if ! command -v gomobile >/dev/null 2>&1 || ! command -v gobind >/dev/null 2>&1; then
+            go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20250606033058-a2a15c67f36f
+            go install golang.org/x/mobile/cmd/gobind@v0.0.0-20250606033058-a2a15c67f36f
+          fi
+          bash android/kagami-tailscale/build-aar.sh "${ABI_MODE}"
+
+      - name: Install protobuf compiler and ccache
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler ccache
+
+      - name: Decode Signing Keystore
+        run: |
+          mkdir -p ~/.android
+          echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 --decode > ~/.android/debug.keystore
+          test -s "$HOME/.android/debug.keystore"
+
+      - name: Build signed official APK
+        working-directory: android
+        run: |
+          set -o pipefail
+          GRADLE_ARGS=(-PchiakiUseCcache=true)
+          if [ "${ABI_MODE}" != "all" ]; then
+            GRADLE_ARGS+=(-PchiakiAbiFilters="${ABI_MODE}")
+          fi
+          ./gradlew assembleDebug "${GRADLE_ARGS[@]}" --stacktrace --console=plain
+          ccache -s || true
+
+      - name: Prepare release APK file
+        run: |
+          mkdir -p release-assets
+          SRC_APK="$(ls android/app/build/outputs/apk/debug/*.apk | head -n 1)"
+          OUT_APK="release-assets/Kagami-4X-${RELEASE_TAG}-android-${ABI_MODE}.apk"
+          cp "$SRC_APK" "$OUT_APK"
+          ls -lh "$OUT_APK"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_NAME }}
+          prerelease: ${{ env.IS_PRERELEASE }}
+          generate_release_notes: true
+          files: release-assets/*.apk
