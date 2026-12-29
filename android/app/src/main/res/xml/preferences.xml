@@ -3,10 +3,13 @@
     xmlns:tools="http://schemas.android.com/tools"
     xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 1. Consoles & Network -->
-    <PreferenceCategory
-        app:key="category_consoles"
-        app:title="@string/preferences_category_title_consoles">
+    <!-- Sub-tab 1: Consoles & Network -->
+    <PreferenceScreen
+        app:key="screen_consoles"
+        app:title="@string/preferences_category_title_consoles"
+        app:summary="@string/preferences_screen_consoles_summary"
+        app:icon="@drawable/ic_console_simple">
+
         <Preference
             app:key="registered_hosts"
             tools:summary="@string/preferences_registered_hosts_summary"
@@ -26,74 +29,83 @@
             app:title="@string/preferences_ask_sleep_title"
             app:summary="@string/preferences_ask_sleep_summary"
             app:icon="@drawable/ic_console"/>
-    </PreferenceCategory>
+    </PreferenceScreen>
 
-    <!-- 2. Local Network Stream Profile -->
-    <PreferenceCategory
-        app:key="category_stream"
-        app:title="@string/preferences_category_title_stream">
-        <ListPreference
-            app:key="@string/preferences_resolution_key"
-            app:title="@string/preferences_resolution_title"
-            app:summary="%s"
-            app:icon="@drawable/ic_resolution"/>
+    <!-- Sub-tab 2: Streaming (Local & Remote) -->
+    <PreferenceScreen
+        app:key="screen_stream"
+        app:title="@string/preferences_screen_stream_title"
+        app:summary="@string/preferences_screen_stream_summary"
+        app:icon="@drawable/ic_low_latency">
 
-        <ListPreference
-            app:key="@string/preferences_fps_key"
-            app:title="@string/preferences_fps_title"
-            app:summary="%s"
-            app:icon="@drawable/ic_fps"/>
+        <PreferenceCategory
+            app:key="category_stream"
+            app:title="@string/preferences_category_title_stream">
+            <ListPreference
+                app:key="@string/preferences_resolution_key"
+                app:title="@string/preferences_resolution_title"
+                app:summary="%s"
+                app:icon="@drawable/ic_resolution"/>
 
-        <EditTextPreference
-            app:key="@string/preferences_bitrate_key"
-            app:title="@string/preferences_bitrate_title"
-            app:icon="@drawable/ic_bitrate"/>
+            <ListPreference
+                app:key="@string/preferences_fps_key"
+                app:title="@string/preferences_fps_title"
+                app:summary="%s"
+                app:icon="@drawable/ic_fps"/>
 
-        <ListPreference
-            app:key="@string/preferences_codec_key"
-            app:title="@string/preferences_codec_title"
-            app:summary="%s"
-            app:icon="@drawable/ic_codec"/>
+            <EditTextPreference
+                app:key="@string/preferences_bitrate_key"
+                app:title="@string/preferences_bitrate_title"
+                app:icon="@drawable/ic_bitrate"/>
 
-        <SwitchPreference
-            app:key="@string/preferences_low_latency_enabled_key"
-            app:title="@string/preferences_low_latency_enabled_title"
-            app:summary="@string/preferences_low_latency_enabled_summary"
-            app:icon="@drawable/ic_low_latency"/>
-    </PreferenceCategory>
+            <ListPreference
+                app:key="@string/preferences_codec_key"
+                app:title="@string/preferences_codec_title"
+                app:summary="%s"
+                app:icon="@drawable/ic_codec"/>
 
-    <!-- 3. Remote / Outside Home Stream Profile -->
-    <PreferenceCategory
-        app:key="category_stream_remote"
-        app:title="@string/preferences_category_title_stream_remote">
-        <ListPreference
-            app:key="@string/preferences_remote_resolution_key"
-            app:title="@string/preferences_resolution_title"
-            app:summary="%s"
-            app:icon="@drawable/ic_resolution"/>
+            <SwitchPreference
+                app:key="@string/preferences_low_latency_enabled_key"
+                app:title="@string/preferences_low_latency_enabled_title"
+                app:summary="@string/preferences_low_latency_enabled_summary"
+                app:icon="@drawable/ic_low_latency"/>
+        </PreferenceCategory>
 
-        <ListPreference
-            app:key="@string/preferences_remote_fps_key"
-            app:title="@string/preferences_fps_title"
-            app:summary="%s"
-            app:icon="@drawable/ic_fps"/>
+        <PreferenceCategory
+            app:key="category_stream_remote"
+            app:title="@string/preferences_category_title_stream_remote">
+            <ListPreference
+                app:key="@string/preferences_remote_resolution_key"
+                app:title="@string/preferences_resolution_title"
+                app:summary="%s"
+                app:icon="@drawable/ic_resolution"/>
 
-        <EditTextPreference
-            app:key="@string/preferences_remote_bitrate_key"
-            app:title="@string/preferences_bitrate_title"
-            app:icon="@drawable/ic_bitrate"/>
+            <ListPreference
+                app:key="@string/preferences_remote_fps_key"
+                app:title="@string/preferences_fps_title"
+                app:summary="%s"
+                app:icon="@drawable/ic_fps"/>
 
-        <ListPreference
-            app:key="@string/preferences_remote_codec_key"
-            app:title="@string/preferences_codec_title"
-            app:summary="%s"
-            app:icon="@drawable/ic_codec"/>
-    </PreferenceCategory>
+            <EditTextPreference
+                app:key="@string/preferences_remote_bitrate_key"
+                app:title="@string/preferences_bitrate_title"
+                app:icon="@drawable/ic_bitrate"/>
 
-    <!-- 4. Video & Rendering -->
-    <PreferenceCategory
-        app:key="category_video"
-        app:title="@string/preferences_category_title_video">
+            <ListPreference
+                app:key="@string/preferences_remote_codec_key"
+                app:title="@string/preferences_codec_title"
+                app:summary="%s"
+                app:icon="@drawable/ic_codec"/>
+        </PreferenceCategory>
+    </PreferenceScreen>
+
+    <!-- Sub-tab 3: Video & Rendering -->
+    <PreferenceScreen
+        app:key="screen_video"
+        app:title="@string/preferences_category_title_video"
+        app:summary="@string/preferences_screen_video_summary"
+        app:icon="@drawable/ic_resolution">
+
         <ListPreference
             app:key="stream_video_renderer_backend"
             app:title="@string/preferences_video_renderer_title"
@@ -147,12 +159,15 @@
             app:title="@string/preferences_stats_overlay_enabled_title"
             app:summary="@string/preferences_stats_overlay_enabled_summary"
             app:icon="@drawable/ic_stats"/>
-    </PreferenceCategory>
+    </PreferenceScreen>
 
-    <!-- 5. Controls & Gamepad -->
-    <PreferenceCategory
-        app:key="category_controls"
-        app:title="@string/preferences_category_title_controls">
+    <!-- Sub-tab 4: Controls & Gamepad -->
+    <PreferenceScreen
+        app:key="screen_controls"
+        app:title="@string/preferences_category_title_controls"
+        app:summary="@string/preferences_screen_controls_summary"
+        app:icon="@drawable/ic_gamepad">
+
         <SwitchPreference
             app:key="stream_gamepad_only_mode"
             app:title="@string/preferences_gamepad_only_title"
@@ -228,12 +243,15 @@
             app:title="@string/preferences_dualsense_triggers_title"
             app:summary="%s"
             app:icon="@drawable/ic_rumble"/>
-    </PreferenceCategory>
+    </PreferenceScreen>
 
-    <!-- 6. Audio & Microphone -->
-    <PreferenceCategory
-        app:key="category_audio"
-        app:title="@string/preferences_category_title_audio">
+    <!-- Sub-tab 5: Audio & Microphone -->
+    <PreferenceScreen
+        app:key="screen_audio"
+        app:title="@string/preferences_category_title_audio"
+        app:summary="@string/preferences_screen_audio_summary"
+        app:icon="@drawable/ic_volume">
+
         <ListPreference
             app:key="@string/preferences_audio_volume_key"
             app:title="@string/preferences_audio_volume_title"
@@ -251,12 +269,15 @@
             app:title="@string/preferences_mic_ptt_title"
             app:summary="@string/preferences_mic_ptt_summary"
             app:icon="@drawable/ic_mic"/>
-    </PreferenceCategory>
+    </PreferenceScreen>
 
-    <!-- 7. Backup, Logs & Info -->
-    <PreferenceCategory
-        app:key="category_system"
-        app:title="@string/preferences_category_title_system">
+    <!-- Sub-tab 6: Backup, Logs & Info -->
+    <PreferenceScreen
+        app:key="screen_system"
+        app:title="@string/preferences_category_title_system"
+        app:summary="@string/preferences_screen_system_summary"
+        app:icon="@drawable/ic_settings">
+
         <Preference
             app:key="@string/preferences_export_settings_key"
             app:summary="@string/preferences_export_settings_summary"
@@ -288,5 +309,5 @@
             app:summary="@string/preferences_about_summary"
             app:fragment="com.metallic.chiaki.settings.SettingsAboutFragment"
             app:icon="@drawable/ic_info"/>
-    </PreferenceCategory>
+    </PreferenceScreen>
 </PreferenceScreen>

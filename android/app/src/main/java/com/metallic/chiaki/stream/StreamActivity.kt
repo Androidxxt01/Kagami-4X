@@ -492,9 +492,18 @@ class StreamActivity : AppCompatActivity()
 				R.id.renderer_surface_button -> "surface"
 				else -> "opengl"
 			}
+			val diag = if(!isHdrStream && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+				runCatching { ZeroFgNative.getVulkanDiagnostics() }.getOrNull() ?: "Vulkan 1.3"
+			else
+				getString(R.string.stream_frame_gen_hdr_unavailable)
+
 			if(backend == "vulkan" && !vulkan13Supported)
 			{
-				Toast.makeText(this, R.string.stream_vulkan_fallback, Toast.LENGTH_SHORT).show()
+				MaterialAlertDialogBuilder(this)
+					.setTitle(R.string.renderer_dialog_title)
+					.setMessage(getString(R.string.renderer_dialog_vulkan_fail, diag))
+					.setPositiveButton(android.R.string.ok) { _, _ -> hideSystemUI() }
+					.show()
 				updatingFrameGenUi = true
 				binding.rendererBackendToggle.check(R.id.renderer_opengl_button)
 				updatingFrameGenUi = false
@@ -514,6 +523,17 @@ class StreamActivity : AppCompatActivity()
 				setupVideoRenderer(fgMode, backend)
 			}
 			updateOpenGlEffectsVisibility()
+			val msg = when(backend)
+			{
+				"vulkan" -> getString(R.string.renderer_dialog_vulkan_ok, diag)
+				"surface" -> getString(R.string.renderer_dialog_selected_ok, getString(R.string.preferences_video_renderer_surface))
+				else -> getString(R.string.renderer_dialog_selected_ok, getString(R.string.preferences_video_renderer_opengl))
+			}
+			MaterialAlertDialogBuilder(this)
+				.setTitle(R.string.renderer_dialog_title)
+				.setMessage(msg)
+				.setPositiveButton(android.R.string.ok) { _, _ -> hideSystemUI() }
+				.show()
 		}
 
 		binding.fg2xButton.isEnabled = vulkan13Supported

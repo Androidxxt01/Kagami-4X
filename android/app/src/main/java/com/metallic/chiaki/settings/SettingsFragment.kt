@@ -142,6 +142,7 @@ class SettingsFragment: PreferenceFragmentCompat(), TitleFragment
 	companion object
 	{
 		private const val PICK_SETTINGS_JSON_REQUEST = 1
+		const val ARG_SCREEN_TITLE = "screen_title"
 	}
 
 	override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?)
@@ -217,13 +218,57 @@ class SettingsFragment: PreferenceFragmentCompat(), TitleFragment
 			it.entries = Preferences.codecAll.map { codec -> getString(codec.title) }.toTypedArray()
 		}
 
-		preferenceScreen.findPreference<ListPreference>("stream_video_renderer_backend")?.let {
-			it.entryValues = arrayOf("opengl", "vulkan", "surface")
-			it.entries = arrayOf(
+		preferenceScreen.findPreference<ListPreference>("stream_video_renderer_backend")?.let { pref ->
+			pref.entryValues = arrayOf("opengl", "vulkan", "surface")
+			pref.entries = arrayOf(
 				getString(R.string.preferences_video_renderer_opengl),
 				getString(R.string.preferences_video_renderer_vulkan),
 				getString(R.string.preferences_video_renderer_surface)
 			)
+			pref.setOnPreferenceChangeListener { _, newValue ->
+				val selected = newValue as? String ?: "opengl"
+				if(selected == "vulkan")
+				{
+					val apiOk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+					val vkOk = apiOk && runCatching { com.metallic.chiaki.stream.ZeroFgNative.isVulkan13Supported() }.getOrDefault(false)
+					val diag = if(apiOk)
+						runCatching { com.metallic.chiaki.stream.ZeroFgNative.getVulkanDiagnostics() }.getOrNull() ?: "Vulkan 1.3"
+					else
+						"Android 10+ requerido"
+
+					if(vkOk)
+					{
+						com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+							.setTitle(R.string.renderer_dialog_title)
+							.setMessage(getString(R.string.renderer_dialog_vulkan_ok, diag))
+							.setPositiveButton(android.R.string.ok, null)
+							.show()
+						true
+					}
+					else
+					{
+						com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+							.setTitle(R.string.renderer_dialog_title)
+							.setMessage(getString(R.string.renderer_dialog_vulkan_fail, diag))
+							.setPositiveButton(android.R.string.ok, null)
+							.show()
+						false
+					}
+				}
+				else
+				{
+					val label = if(selected == "surface")
+						getString(R.string.preferences_video_renderer_surface)
+					else
+						getString(R.string.preferences_video_renderer_opengl)
+					com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+						.setTitle(R.string.renderer_dialog_title)
+						.setMessage(getString(R.string.renderer_dialog_selected_ok, label))
+						.setPositiveButton(android.R.string.ok, null)
+						.show()
+					true
+				}
+			}
 		}
 
 		preferenceScreen.findPreference<ListPreference>("stream_frame_gen_mode")?.let {
@@ -351,7 +396,8 @@ class SettingsFragment: PreferenceFragmentCompat(), TitleFragment
 		}
 	}
 
-	override fun getTitle(resources: Resources): String = resources.getString(R.string.title_settings)
+	override fun getTitle(resources: Resources): String =
+		arguments?.getString(ARG_SCREEN_TITLE) ?: resources.getString(R.string.title_settings)
 
 	private fun exportSettings()
 	{

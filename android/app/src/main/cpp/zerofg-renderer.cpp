@@ -854,10 +854,24 @@ private:
 			}
 		}
 
+		VkSurfaceTransformFlagBitsKHR preTransform =
+			(sc.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)
+				? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+				: sc.currentTransform;
+
 		VkExtent2D extent = sc.currentExtent;
-		if (extent.width == UINT32_MAX || extent.width == 0 || extent.height == 0) {
+		int32_t winW = window_ ? ANativeWindow_getWidth(window_) : 0;
+		int32_t winH = window_ ? ANativeWindow_getHeight(window_) : 0;
+		if (preTransform == VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR && winW > 0 && winH > 0) {
+			extent.width = std::clamp(static_cast<uint32_t>(winW), sc.minImageExtent.width, sc.maxImageExtent.width);
+			extent.height = std::clamp(static_cast<uint32_t>(winH), sc.minImageExtent.height, sc.maxImageExtent.height);
+		} else if (extent.width == UINT32_MAX || extent.width == 0 || extent.height == 0) {
 			extent.width = std::clamp(videoWidth_, sc.minImageExtent.width, sc.maxImageExtent.width);
 			extent.height = std::clamp(videoHeight_, sc.minImageExtent.height, sc.maxImageExtent.height);
+		} else if (preTransform == VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR &&
+		           (sc.currentTransform == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR ||
+		            sc.currentTransform == VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR)) {
+			std::swap(extent.width, extent.height);
 		}
 		if (extent.width == 0 || extent.height == 0)
 			return false;
@@ -880,7 +894,7 @@ private:
 		swCi.imageArrayLayers = 1;
 		swCi.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 		swCi.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-		swCi.preTransform = sc.currentTransform;
+		swCi.preTransform = preTransform;
 		swCi.compositeAlpha = alpha;
 		swCi.presentMode = presentMode;
 		swCi.clipped = VK_TRUE;

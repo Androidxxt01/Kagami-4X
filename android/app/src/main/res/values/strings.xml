@@ -396,5 +396,16 @@
     <string name="preferences_dualsense_triggers_low">Light</string>
     <string name="preferences_dualsense_triggers_medium">Medium</string>
     <string name="preferences_dualsense_triggers_high">Strong</string>
+    <string name="preferences_screen_consoles_summary">Registered consoles, Tailscale VPN, Rest Mode prompt</string>
+    <string name="preferences_screen_stream_title">Streaming (Local &amp; Remote)</string>
+    <string name="preferences_screen_stream_summary">Resolution, FPS, bitrate, codec, and low-latency mode</string>
+    <string name="preferences_screen_video_summary">Vulkan/OpenGL renderer, ZeroFG, aspect, zoom, sharpening, colors</string>
+    <string name="preferences_screen_controls_summary">Gamepad-only mode, touch editor, button remap, combos, DualSense</string>
+    <string name="preferences_screen_audio_summary">Game volume, microphone gain, and Push-to-Talk</string>
+    <string name="preferences_screen_system_summary">JSON backup/import, session logs, and app info</string>
+    <string name="renderer_dialog_title">Video Renderer</string>
+    <string name="renderer_dialog_vulkan_ok">Compatible! Vulkan 1.3 renderer selected and active.\n\nGPU: %s</string>
+    <string name="renderer_dialog_vulkan_fail">Not compatible on this device (%s).\n\nKept OpenGL ES renderer instead.</string>
+    <string name="renderer_dialog_selected_ok">Compatible! %s renderer selected and active on this device.</string>
 </resources>
 

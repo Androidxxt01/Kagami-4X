@@ -16,7 +16,9 @@ interface TitleFragment
 	fun getTitle(resources: Resources): String
 }
 
-class SettingsActivity: AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceStartFragmentCallback
+class SettingsActivity: AppCompatActivity(),
+	PreferenceFragmentCompat.OnPreferenceStartFragmentCallback,
+	PreferenceFragmentCompat.OnPreferenceStartScreenCallback
 {
 	private lateinit var binding: ActivitySettingsBinding
 
@@ -35,6 +37,18 @@ class SettingsActivity: AppCompatActivity(), PreferenceFragmentCompat.OnPreferen
 			binding.titleTextView.text = titleFragment.getTitle(resources)
 		}
 		binding.titleTextView.text = rootFragment.getTitle(resources)
+	}
+
+	override fun onPreferenceStartScreen(caller: PreferenceFragmentCompat, pref: androidx.preference.PreferenceScreen): Boolean
+	{
+		val fragment = SettingsFragment().apply {
+			arguments = Bundle().apply {
+				putString(PreferenceFragmentCompat.ARG_PREFERENCE_ROOT, pref.key)
+				putString(SettingsFragment.ARG_SCREEN_TITLE, pref.title?.toString())
+			}
+		}
+		replaceFragment(fragment, true)
+		return true
 	}
 
 	override fun onPreferenceStartFragment(caller: PreferenceFragmentCompat, pref: Preference) = when(pref.fragment)
@@ -68,5 +82,8 @@ class SettingsActivity: AppCompatActivity(), PreferenceFragmentCompat.OnPreferen
 					it.addToBackStack(null)
 			}
 			.commit()
+		(fragment as? TitleFragment)?.let {
+			binding.titleTextView.text = it.getTitle(resources)
+		}
 	}
 }

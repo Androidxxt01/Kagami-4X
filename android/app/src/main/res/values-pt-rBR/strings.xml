@@ -369,5 +369,16 @@
     <string name="preferences_dualsense_triggers_low">Fraco</string>
     <string name="preferences_dualsense_triggers_medium">Médio</string>
     <string name="preferences_dualsense_triggers_high">Forte</string>
+    <string name="preferences_screen_consoles_summary">Consoles registrados, túnel Tailscale e Modo Repouso</string>
+    <string name="preferences_screen_stream_title">Transmissão (Local e Remota)</string>
+    <string name="preferences_screen_stream_summary">Resolução, FPS, bitrate, codec e modo baixa latência</string>
+    <string name="preferences_screen_video_summary">Renderizador Vulkan/OpenGL, ZeroFG, tela, zoom, nitidez e cores</string>
+    <string name="preferences_screen_controls_summary">Somente Controle, editor touch, remapear controle, combos e DualSense</string>
+    <string name="preferences_screen_audio_summary">Volume do jogo, ganho do microfone e Push-to-Talk</string>
+    <string name="preferences_screen_system_summary">Backup/importar JSON, logs da sessão e sobre o app</string>
+    <string name="renderer_dialog_title">Renderizador de Vídeo</string>
+    <string name="renderer_dialog_vulkan_ok">Compatível! Renderizador Vulkan 1.3 selecionado e ativado.\n\nGPU: %s</string>
+    <string name="renderer_dialog_vulkan_fail">Não compatível neste dispositivo (%s).\n\nO renderizador foi mantido em OpenGL ES.</string>
+    <string name="renderer_dialog_selected_ok">Compatível! Renderizador %s selecionado e ativado neste dispositivo.</string>
 </resources>
 
