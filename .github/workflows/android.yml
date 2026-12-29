@@ -138,3 +138,4 @@ jobs:
         with:
           name: android-debug-apk-${{ env.ABI_MODE }}
           path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 5
