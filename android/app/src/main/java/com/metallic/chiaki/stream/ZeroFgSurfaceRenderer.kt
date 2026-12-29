@@ -25,6 +25,9 @@ object ZeroFgNative
 	external fun isVulkan13Supported(): Boolean
 
 	@JvmStatic
+	external fun getVulkanDiagnostics(): String
+
+	@JvmStatic
 	external fun nativeCreate(displaySurface: Surface, videoWidth: Int, videoHeight: Int, multiplier: Int): Long
 
 	@JvmStatic

@@ -281,14 +281,16 @@ class StreamActivity : AppCompatActivity()
 	{
 		binding.fg2xButton.isEnabled = vulkan13Supported
 		binding.fg3xButton.isEnabled = vulkan13Supported
-		binding.frameGenStatusText.setText(
-			when
-			{
-				isHdrStream -> R.string.stream_frame_gen_hdr_unavailable
-				vulkan13Supported -> R.string.stream_frame_gen_hint
-				else -> R.string.stream_frame_gen_unavailable
-			}
-		)
+		val diag = if(!isHdrStream && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+			runCatching { ZeroFgNative.getVulkanDiagnostics() }.getOrNull()
+		else null
+		binding.frameGenStatusText.text = when
+		{
+			isHdrStream -> getString(R.string.stream_frame_gen_hdr_unavailable)
+			vulkan13Supported -> if(!diag.isNullOrBlank()) "$diag • 2x / 3x" else getString(R.string.stream_frame_gen_hint)
+			!diag.isNullOrBlank() -> "${getString(R.string.stream_frame_gen_unavailable)} ($diag)"
+			else -> getString(R.string.stream_frame_gen_unavailable)
+		}
 
 		updatingFrameGenUi = true
 		binding.frameGenToggle.check(

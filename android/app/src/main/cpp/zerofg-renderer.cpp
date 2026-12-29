@@ -16,9 +16,11 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -1543,16 +1545,23 @@ private:
 	int64_t pendingTimestampNs_ = 0;
 };
 
-static bool probeVulkan13Support() {
+static std::string probeVulkan13Diagnostics(bool* outSupported) {
+	if (outSupported) *outSupported = false;
 	if (!gHwBufApi.load())
-		return false;
+		return "AHardwareBuffer API unavailable";
 	VkDispatch vk{};
 	if (!vk.loadGlobal())
-		return false;
+		return "libvulkan.so unavailable";
 	uint32_t ver = VK_API_VERSION_1_0;
-	if (vk.vkEnumerateInstanceVersion(&ver) != VK_SUCCESS || ver < VK_API_VERSION_1_3) {
+	if (vk.vkEnumerateInstanceVersion(&ver) != VK_SUCCESS) {
 		vk.unload();
-		return false;
+		return "vkEnumerateInstanceVersion failed";
+	}
+	if (ver < VK_API_VERSION_1_3) {
+		char buf[64];
+		snprintf(buf, sizeof(buf), "Vulkan loader %u.%u < 1.3", VK_API_VERSION_MAJOR(ver), VK_API_VERSION_MINOR(ver));
+		vk.unload();
+		return buf;
 	}
 
 	VkApplicationInfo appInfo{};
@@ -1560,24 +1569,40 @@ static bool probeVulkan13Support() {
 	appInfo.pApplicationName = "Kagami4XProbe";
 	appInfo.apiVersion = VK_API_VERSION_1_3;
 
+	const char* instExts[] = {
+		VK_KHR_SURFACE_EXTENSION_NAME,
+		VK_KHR_ANDROID_SURFACE_EXTENSION_NAME,
+	};
 	VkInstanceCreateInfo ci{};
 	ci.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
 	ci.pApplicationInfo = &appInfo;
+	ci.enabledExtensionCount = 2;
+	ci.ppEnabledExtensionNames = instExts;
 
 	VkInstance inst = VK_NULL_HANDLE;
-	bool supported = false;
+	std::string reason = "vkCreateInstance failed";
 	if (vk.vkCreateInstance(&ci, nullptr, &inst) == VK_SUCCESS) {
-		if (vk.loadInstance(inst)) {
+		if (!vk.loadInstance(inst)) {
+			reason = "Vulkan instance procs missing";
+		} else {
 			uint32_t count = 0;
 			vk.vkEnumeratePhysicalDevices(inst, &count, nullptr);
 			std::vector<VkPhysicalDevice> devs(count);
+			reason = "No Vulkan physical device";
 			if (count > 0 && vk.vkEnumeratePhysicalDevices(inst, &count, devs.data()) == VK_SUCCESS) {
 				for (VkPhysicalDevice pd : devs) {
 					VkPhysicalDeviceProperties2 p2{};
 					p2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
 					vk.vkGetPhysicalDeviceProperties2(pd, &p2);
-					if (p2.properties.apiVersion < VK_API_VERSION_1_3)
+					if (p2.properties.apiVersion < VK_API_VERSION_1_3) {
+						char buf[96];
+						snprintf(buf, sizeof(buf), "%s: Vulkan %u.%u < 1.3",
+							p2.properties.deviceName,
+							VK_API_VERSION_MAJOR(p2.properties.apiVersion),
+							VK_API_VERSION_MINOR(p2.properties.apiVersion));
+						reason = buf;
 						continue;
+					}
 
 					VkPhysicalDeviceVulkan13Features f13{};
 					f13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
@@ -1589,17 +1614,37 @@ static bool probeVulkan13Support() {
 					f2.pNext = &f11;
 					vk.vkGetPhysicalDeviceFeatures2(pd, &f2);
 					if (!f13.synchronization2 || !f11.samplerYcbcrConversion ||
-					    !f2.features.shaderStorageImageExtendedFormats)
+					    !f2.features.shaderStorageImageExtendedFormats) {
+						char buf[128];
+						snprintf(buf, sizeof(buf), "%s: missing sync2=%d ycbcr=%d extFmt=%d",
+							p2.properties.deviceName,
+							f13.synchronization2 ? 1 : 0,
+							f11.samplerYcbcrConversion ? 1 : 0,
+							f2.features.shaderStorageImageExtendedFormats ? 1 : 0);
+						reason = buf;
 						continue;
+					}
 
 					uint32_t extCount = 0;
 					vk.vkEnumerateDeviceExtensionProperties(pd, nullptr, &extCount, nullptr);
 					std::vector<VkExtensionProperties> exts(extCount);
 					vk.vkEnumerateDeviceExtensionProperties(pd, nullptr, &extCount, exts.data());
-					if (hasExtension(exts, VK_KHR_SWAPCHAIN_EXTENSION_NAME) &&
-					    hasExtension(exts, VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME)) {
-						supported = true;
+					bool hasSwap = hasExtension(exts, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+					bool hasAhb = hasExtension(exts, VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME);
+					if (hasSwap && hasAhb) {
+						if (outSupported) *outSupported = true;
+						char buf[128];
+						snprintf(buf, sizeof(buf), "%s (Vulkan %u.%u)",
+							p2.properties.deviceName,
+							VK_API_VERSION_MAJOR(p2.properties.apiVersion),
+							VK_API_VERSION_MINOR(p2.properties.apiVersion));
+						reason = buf;
 						break;
+					} else {
+						char buf[128];
+						snprintf(buf, sizeof(buf), "%s: missing swap=%d ahb=%d",
+							p2.properties.deviceName, hasSwap ? 1 : 0, hasAhb ? 1 : 0);
+						reason = buf;
 					}
 				}
 			}
@@ -1608,7 +1653,8 @@ static bool probeVulkan13Support() {
 			vk.vkDestroyInstance(inst, nullptr);
 	}
 	vk.unload();
-	return supported;
+	ZFG_LOGI("Vulkan 1.3 probe: supported=%d (%s)", (outSupported && *outSupported) ? 1 : 0, reason.c_str());
+	return reason;
 }
 
 }  // namespace
@@ -1617,7 +1663,16 @@ extern "C" {
 
 JNIEXPORT jboolean JNICALL
 Java_com_metallic_chiaki_stream_ZeroFgNative_isVulkan13Supported(JNIEnv*, jclass) {
-	return probeVulkan13Support() ? JNI_TRUE : JNI_FALSE;
+	bool ok = false;
+	probeVulkan13Diagnostics(&ok);
+	return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_metallic_chiaki_stream_ZeroFgNative_getVulkanDiagnostics(JNIEnv* env, jclass) {
+	bool ok = false;
+	std::string msg = probeVulkan13Diagnostics(&ok);
+	return env->NewStringUTF(msg.c_str());
 }
 
 JNIEXPORT jlong JNICALL
