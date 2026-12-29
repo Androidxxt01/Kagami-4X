@@ -61,4 +61,16 @@
     <string name="touch_editor_size">Tamanho</string>
     <string name="touch_editor_button_opacity">Opacidade do botão</string>
     <string name="touch_editor_reset_button">Redefinir botão</string>
+    <string name="preferences_rumble_enabled_title">Vibração</string>
+    <string name="preferences_rumble_enabled_summary">Usa os motores do controle físico conectado (ou vibração do celular como alternativa)</string>
+    <string name="preferences_rumble_intensity_title">Intensidade da vibração</string>
+    <string name="preferences_analog_deadzone_title">Zona morta dos analógicos</string>
+    <string name="preferences_low_latency_enabled_title">Decodificação de vídeo em baixa latência</string>
+    <string name="preferences_low_latency_enabled_summary">Solicita modo de baixa latência no decodificador de hardware para reduzir o atraso</string>
+    <string name="preferences_stats_overlay_enabled_title">Estatísticas da transmissão na tela</string>
+    <string name="preferences_stats_overlay_enabled_summary">Mostra FPS, bitrate, resolução e quadros perdidos em tempo real</string>
+    <string name="preferences_audio_volume_title">Volume do áudio</string>
+    <string name="stream_audio_mute_content_description">Silenciar ou ativar áudio</string>
+    <string name="stream_stats_overlay_content_description">Mostrar ou ocultar estatísticas de desempenho</string>
+    <string name="stream_stats_format">%1$dx%2$d • %3$s • %4$.0f fps • %5$.1f Mbps • %6$d perdidos</string>
 </resources>

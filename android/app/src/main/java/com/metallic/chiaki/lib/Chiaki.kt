@@ -72,6 +72,14 @@ data class ConnectInfo(
 	val videoProfile: ConnectVideoProfile
 ): Parcelable
 
+data class VideoStats(
+	val framesReceived: Long,
+	val framesDecoded: Long,
+	val bytesReceived: Long,
+	val framesLost: Long,
+	val framesRecovered: Long
+)
+
 private class ChiakiNative
 {
 	data class CreateResult(var errorCode: Int, var ptr: Long)
@@ -85,7 +93,7 @@ private class ChiakiNative
 		@JvmStatic external fun quitReasonToString(value: Int): String
 		@JvmStatic external fun quitReasonIsError(value: Int): Boolean
 		@JvmStatic external fun videoProfilePreset(resolutionPreset: Int, fpsPreset: Int, codec: Codec): ConnectVideoProfile
-		@JvmStatic external fun sessionCreate(result: CreateResult, connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean, javaSession: Session)
+		@JvmStatic external fun sessionCreate(result: CreateResult, connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean, lowLatency: Boolean, javaSession: Session)
 		@JvmStatic external fun sessionFree(ptr: Long)
 		@JvmStatic external fun sessionStart(ptr: Long): Int
 		@JvmStatic external fun sessionStop(ptr: Long): Int
@@ -93,6 +101,10 @@ private class ChiakiNative
 		@JvmStatic external fun sessionSetSurface(ptr: Long, surface: Surface?)
 		@JvmStatic external fun sessionSetControllerState(ptr: Long, controllerState: ControllerState)
 		@JvmStatic external fun sessionSetLoginPin(ptr: Long, pin: String)
+		@JvmStatic external fun sessionGetVideoStats(ptr: Long, outStats: LongArray): Boolean
+		@JvmStatic external fun sessionSetAudioVolume(ptr: Long, volume: Float)
+		@JvmStatic external fun sessionSetAudioMuted(ptr: Long, muted: Boolean)
+		@JvmStatic external fun sessionReconnectAudio(ptr: Long)
 		@JvmStatic external fun discoveryServiceCreate(result: CreateResult, options: DiscoveryServiceOptions, javaService: DiscoveryService)
 		@JvmStatic external fun discoveryServiceFree(ptr: Long)
 		@JvmStatic external fun discoveryServiceWakeup(ptr: Long, host: String, userCredential: Long, ps5: Boolean)
@@ -324,7 +336,7 @@ data class RumbleEvent(val left: UByte, val right: UByte): Event()
 
 class CreateError(val errorCode: ErrorCode): Exception("Failed to create a native object: $errorCode")
 
-class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean)
+class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean, lowLatency: Boolean = true)
 {
 	interface EventCallback
 	{
@@ -338,7 +350,7 @@ class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean)
 	init
 	{
 		val result = ChiakiNative.CreateResult(0, 0)
-		ChiakiNative.sessionCreate(result, connectInfo, logFile, logVerbose, this)
+		ChiakiNative.sessionCreate(result, connectInfo, logFile, logVerbose, lowLatency, this)
 		val errorCode = ErrorCode(result.errorCode)
 		if(!errorCode.isSuccess)
 			throw CreateError(errorCode)
@@ -418,6 +430,47 @@ class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean)
 		if(ptr == 0L)
 			return
 		ChiakiNative.sessionSetLoginPin(ptr, pin)
+	}
+
+	fun getVideoStats(): VideoStats?
+	{
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return null
+		val values = LongArray(5)
+		if(!ChiakiNative.sessionGetVideoStats(ptr, values))
+			return null
+		return VideoStats(
+			framesReceived = values[0],
+			framesDecoded = values[1],
+			bytesReceived = values[2],
+			framesLost = values[3],
+			framesRecovered = values[4]
+		)
+	}
+
+	fun setAudioVolume(volume: Float)
+	{
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return
+		ChiakiNative.sessionSetAudioVolume(ptr, volume)
+	}
+
+	fun setAudioMuted(muted: Boolean)
+	{
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return
+		ChiakiNative.sessionSetAudioMuted(ptr, muted)
+	}
+
+	fun reconnectAudio()
+	{
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return
+		ChiakiNative.sessionReconnectAudio(ptr)
 	}
 }
 

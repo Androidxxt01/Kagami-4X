@@ -40,6 +40,28 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"/>
 
+    <TextView
+        android:id="@+id/statsOverlayTextView"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_stream_overlay_pill"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp"
+        android:fontFamily="monospace"
+        android:textSize="11sp"
+        android:textColor="@color/stream_text"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:visibility="gone"
+        tools:visibility="visible"
+        tools:text="1920x1080 • H265 • 60 fps • 14.2 Mbps • 0 lost"/>
+
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/overlay"
         android:layout_width="match_parent"
@@ -102,6 +124,40 @@
                     android:textSize="13sp"
                     android:textColor="@color/stream_text"
                     app:cornerRadius="12dp"
+                    app:strokeColor="@color/ps_outline"
+                    app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/audioMuteButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="44dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:contentDescription="@string/stream_audio_mute_content_description"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_volume"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconTint="@color/stream_text"
+                    app:strokeColor="@color/ps_outline"
+                    app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/statsToggleButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="44dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:contentDescription="@string/stream_stats_overlay_content_description"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_stats"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconTint="@color/stream_text"
                     app:strokeColor="@color/ps_outline"
                     app:strokeWidth="1dp" />
 

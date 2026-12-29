@@ -17,13 +17,26 @@ class StreamViewModel(val application: Application, val connectInfo: ConnectInfo
 	val logManager = LogManager(application)
 
 	val input = StreamInput(application, preferences)
-	val session = StreamSession(connectInfo, logManager, preferences.logVerbose, input)
+	val session = StreamSession(
+		connectInfo,
+		logManager,
+		preferences.logVerbose,
+		input,
+		lowLatency = preferences.lowLatencyEnabled,
+		initialAudioVolume = preferences.audioVolume / 100.0f
+	)
 
 	private var _onScreenControlsEnabled = MutableLiveData<Boolean>(preferences.onScreenControlsEnabled)
 	val onScreenControlsEnabled: LiveData<Boolean> get() = _onScreenControlsEnabled
 
 	private var _touchpadOnlyEnabled = MutableLiveData<Boolean>(preferences.touchpadOnlyEnabled)
 	val touchpadOnlyEnabled: LiveData<Boolean> get() = _touchpadOnlyEnabled
+
+	private var _audioMuted = MutableLiveData<Boolean>(false)
+	val audioMuted: LiveData<Boolean> get() = _audioMuted
+
+	private var _statsOverlayEnabled = MutableLiveData<Boolean>(preferences.statsOverlayEnabled)
+	val statsOverlayEnabled: LiveData<Boolean> get() = _statsOverlayEnabled
 
 	override fun onCleared()
 	{
@@ -42,5 +55,19 @@ class StreamViewModel(val application: Application, val connectInfo: ConnectInfo
 	{
 		preferences.touchpadOnlyEnabled = enabled
 		_touchpadOnlyEnabled.value = enabled
+	}
+
+	fun toggleAudioMuted()
+	{
+		val muted = !(_audioMuted.value ?: false)
+		_audioMuted.value = muted
+		session.setAudioMuted(muted)
+	}
+
+	fun toggleStatsOverlayEnabled()
+	{
+		val enabled = !(_statsOverlayEnabled.value ?: false)
+		preferences.statsOverlayEnabled = enabled
+		_statsOverlayEnabled.value = enabled
 	}
 }

@@ -27,6 +27,8 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 		preferences.rumbleEnabledKey -> preferences.rumbleEnabled
 		preferences.motionEnabledKey -> preferences.motionEnabled
 		preferences.buttonHapticEnabledKey -> preferences.buttonHapticEnabled
+		preferences.lowLatencyEnabledKey -> preferences.lowLatencyEnabled
+		preferences.statsOverlayEnabledKey -> preferences.statsOverlayEnabled
 		else -> defValue
 	}
 
@@ -39,6 +41,8 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 			preferences.rumbleEnabledKey -> preferences.rumbleEnabled = value
 			preferences.motionEnabledKey -> preferences.motionEnabled = value
 			preferences.buttonHapticEnabledKey -> preferences.buttonHapticEnabled = value
+			preferences.lowLatencyEnabledKey -> preferences.lowLatencyEnabled = value
+			preferences.statsOverlayEnabledKey -> preferences.statsOverlayEnabled = value
 		}
 	}
 
@@ -49,6 +53,9 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 		preferences.bitrateKey -> preferences.bitrate?.toString() ?: ""
 		preferences.codecKey -> preferences.codec.value
 		preferences.onScreenControlsGamepadModeKey -> preferences.onScreenControlsGamepadMode
+		preferences.rumbleIntensityKey -> preferences.rumbleIntensity.toString()
+		preferences.analogDeadzoneKey -> preferences.analogDeadzone.toString()
+		preferences.audioVolumeKey -> preferences.audioVolume.toString()
 		else -> defValue
 	}
 
@@ -73,6 +80,9 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 				preferences.codec = codec
 			}
 			preferences.onScreenControlsGamepadModeKey -> preferences.onScreenControlsGamepadMode = value ?: "always"
+			preferences.rumbleIntensityKey -> value?.toIntOrNull()?.let { preferences.rumbleIntensity = it }
+			preferences.analogDeadzoneKey -> value?.toIntOrNull()?.let { preferences.analogDeadzone = it }
+			preferences.audioVolumeKey -> value?.toIntOrNull()?.let { preferences.audioVolume = it }
 		}
 	}
 }
@@ -133,6 +143,24 @@ class SettingsFragment: PreferenceFragmentCompat(), TitleFragment
 				getString(R.string.preferences_on_screen_controls_gamepad_dim)
 			)
 			it.entryValues = arrayOf("always", "hide", "dim")
+		}
+
+		preferenceScreen.findPreference<ListPreference>(getString(R.string.preferences_rumble_intensity_key))?.let {
+			val values = arrayOf("50", "75", "100", "125", "150")
+			it.entryValues = values
+			it.entries = values.map { v -> "$v%" }.toTypedArray()
+		}
+
+		preferenceScreen.findPreference<ListPreference>(getString(R.string.preferences_analog_deadzone_key))?.let {
+			val values = arrayOf("0", "5", "10", "15", "20", "25")
+			it.entryValues = values
+			it.entries = values.map { v -> "$v%" }.toTypedArray()
+		}
+
+		preferenceScreen.findPreference<ListPreference>(getString(R.string.preferences_audio_volume_key))?.let {
+			val values = arrayOf("25", "50", "75", "100", "125", "150")
+			it.entryValues = values
+			it.entries = values.map { v -> "$v%" }.toTypedArray()
 		}
 
 		val registeredHostsPreference = preferenceScreen.findPreference<Preference>("registered_hosts")

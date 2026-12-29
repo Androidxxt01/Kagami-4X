@@ -153,7 +153,14 @@
     <string name="preferences_swap_cross_moon_title">Swap Cross/Moon and Box/Pyramid Buttons</string>
     <string name="preferences_swap_cross_moon_summary">Swap face buttons if default mapping is incorrect (e.g. for 8BitDo controllers)</string>
     <string name="preferences_rumble_enabled_title">Rumble</string>
-    <string name="preferences_rumble_enabled_summary">Use phone vibration motor for rumble</string>
+    <string name="preferences_rumble_enabled_summary">Use connected gamepad vibration motors (or phone vibrator as fallback)</string>
+    <string name="preferences_rumble_intensity_title">Rumble Intensity</string>
+    <string name="preferences_analog_deadzone_title">Analog Stick Deadzone</string>
+    <string name="preferences_low_latency_enabled_title">Low-Latency Video Decoding</string>
+    <string name="preferences_low_latency_enabled_summary">Request hardware low-latency decoder mode to reduce input lag</string>
+    <string name="preferences_stats_overlay_enabled_title">Stream Performance Overlay</string>
+    <string name="preferences_stats_overlay_enabled_summary">Show live FPS, bitrate, resolution, and lost frames during gameplay</string>
+    <string name="preferences_audio_volume_title">Audio Volume Boost</string>
     <string name="preferences_motion_enabled_title">Motion</string>
     <string name="preferences_motion_enabled_summary">Use device\'s motion sensors for controller motion</string>
     <string name="preferences_button_haptic_enabled_title">Touch Haptics</string>
@@ -169,6 +176,9 @@
     <string name="display_hosts_empty_discovery_on_info">No consoles added or discovered.</string>
     <string name="stream_on_screen_controls">On-Screen Controls</string>
     <string name="stream_touchpad_only">Touchpad only</string>
+    <string name="stream_audio_mute_content_description">Mute or unmute audio</string>
+    <string name="stream_stats_overlay_content_description">Toggle performance stats overlay</string>
+    <string name="stream_stats_format">%1$dx%2$d • %3$s • %4$.0f fps • %5$.1f Mbps • %6$d lost</string>
 
     <!-- Don't localize these -->
     <string name="preferences_discovery_enabled_key">discovery_enabled</string>
@@ -180,12 +190,17 @@
     <string name="preferences_on_screen_controls_gamepad_dim">Show with reduced opacity</string>
     <string name="preferences_touchpad_only_enabled_key">touchpad_only_enabled</string>
     <string name="preferences_rumble_enabled_key">rumble_enabled</string>
+    <string name="preferences_rumble_intensity_key">rumble_intensity</string>
+    <string name="preferences_analog_deadzone_key">analog_deadzone</string>
     <string name="preferences_motion_enabled_key">motion_enabled</string>
     <string name="preferences_button_haptic_enabled_key">button_haptic_enabled</string>
     <string name="preferences_log_verbose_key">log_verbose</string>
     <string name="preferences_import_settings_key">import_settings</string>
     <string name="preferences_export_settings_key">export_settings</string>
     <string name="preferences_swap_cross_moon_key">swap_cross_moon</string>
+    <string name="preferences_low_latency_enabled_key">stream_low_latency</string>
+    <string name="preferences_stats_overlay_enabled_key">stream_stats_overlay</string>
+    <string name="preferences_audio_volume_key">stream_audio_volume</string>
     <string name="preferences_resolution_key">stream_resolution</string>
     <string name="preferences_fps_key">stream_fps</string>
     <string name="preferences_bitrate_key">stream_bitrate</string>

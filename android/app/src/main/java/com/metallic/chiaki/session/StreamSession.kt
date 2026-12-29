@@ -20,7 +20,14 @@ data class StreamStateCreateError(val error: CreateError): StreamState()
 data class StreamStateQuit(val reason: QuitReason, val reasonString: String?): StreamState()
 data class StreamStateLoginPinRequest(val pinIncorrect: Boolean): StreamState()
 
-class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, val logVerbose: Boolean, val input: StreamInput)
+class StreamSession(
+	val connectInfo: ConnectInfo,
+	val logManager: LogManager,
+	val logVerbose: Boolean,
+	val input: StreamInput,
+	val lowLatency: Boolean = true,
+	initialAudioVolume: Float = 1.0f
+)
 {
 	var session: Session? = null
 		private set
@@ -34,6 +41,8 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 
 	private var surfaceTexture: SurfaceTexture? = null
 	private var surface: Surface? = null
+	private var audioVolume: Float = initialAudioVolume.coerceIn(0.0f, 2.0f)
+	private var audioMuted: Boolean = false
 
 	init
 	{
@@ -70,7 +79,9 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 			return
 		try
 		{
-			val session = Session(connectInfo, logManager.createNewFile().file.absolutePath, logVerbose)
+			val session = Session(connectInfo, logManager.createNewFile().file.absolutePath, logVerbose, lowLatency)
+			session.setAudioVolume(audioVolume)
+			session.setAudioMuted(audioMuted)
 			_state.value = StreamStateConnecting
 			session.eventCallback = this::eventCallback
 			session.start()
@@ -156,4 +167,23 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 	{
 		session?.setLoginPin(pin)
 	}
+
+	fun setAudioVolume(volume: Float)
+	{
+		audioVolume = volume.coerceIn(0.0f, 2.0f)
+		session?.setAudioVolume(audioVolume)
+	}
+
+	fun setAudioMuted(muted: Boolean)
+	{
+		audioMuted = muted
+		session?.setAudioMuted(muted)
+	}
+
+	fun reconnectAudio()
+	{
+		session?.reconnectAudio()
+	}
+
+	fun getVideoStats(): VideoStats? = session?.getVideoStats()
 }

@@ -56,6 +56,7 @@ class StreamInput(val context: Context, val preferences: Preferences)
 		}
 
 	private val swapCrossMoon = preferences.swapCrossMoon
+	private var analogDeadzone = (preferences.analogDeadzone / 100.0f).coerceIn(0.0f, 0.5f)
 	private val motionAxes = intArrayOf(
 		MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ,
 		MotionEvent.AXIS_RX, MotionEvent.AXIS_RY, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER,
@@ -151,6 +152,7 @@ class StreamInput(val context: Context, val preferences: Preferences)
 	private val lifecycleObserver = object: DefaultLifecycleObserver {
 		override fun onResume(owner: LifecycleOwner)
 		{
+			analogDeadzone = (preferences.analogDeadzone / 100.0f).coerceIn(0.0f, 0.5f)
 			physicalDevices.forEach { (key, state) ->
 				state.mapping = PhysicalControllerMappings.loadProfile(context, key)
 			}
@@ -418,12 +420,12 @@ class StreamInput(val context: Context, val preferences: Preferences)
 			return if(isAllowed(PhysicalInputAtom(axis = axis))) axisValues[axis] ?: 0.0f else 0.0f
 		}
 
-		fun stickAxis(target: String, defaultAxis: Int): Short
+		fun stickAxisNormalized(target: String, defaultAxis: Int): Float
 		{
 			val binding = profile[target]
 			val value = axisValue(target, defaultAxis)
 			val normalized = if(binding?.axis != null) normalizeStickAxis(value, binding.axis, device) else value
-			return (normalized.coerceIn(-1.0f, 1.0f) * Short.MAX_VALUE).toInt().toShort()
+			return normalized.coerceIn(-1.0f, 1.0f)
 		}
 
 		fun trigger(target: String, defaultAxis: Int, defaultKeyCode: Int): UByte
@@ -497,15 +499,42 @@ class StreamInput(val context: Context, val preferences: Preferences)
 		if(dpad("dpad_up", (axisValues[MotionEvent.AXIS_HAT_Y] ?: 0.0f) < -0.5f)) buttons = buttons or ControllerState.BUTTON_DPAD_UP
 		if(dpad("dpad_down", (axisValues[MotionEvent.AXIS_HAT_Y] ?: 0.0f) > 0.5f)) buttons = buttons or ControllerState.BUTTON_DPAD_DOWN
 
+		val (leftX, leftY) = applyRadialDeadzone(
+			stickAxisNormalized("left_x", MotionEvent.AXIS_X),
+			stickAxisNormalized("left_y", MotionEvent.AXIS_Y),
+			analogDeadzone
+		)
+		val (rightX, rightY) = applyRadialDeadzone(
+			stickAxisNormalized("right_x", MotionEvent.AXIS_Z),
+			stickAxisNormalized("right_y", MotionEvent.AXIS_RZ),
+			analogDeadzone
+		)
+
 		return ControllerState(
 			buttons = buttons,
 			l2State = trigger("l2", MotionEvent.AXIS_LTRIGGER, KeyEvent.KEYCODE_BUTTON_L2),
 			r2State = trigger("r2", MotionEvent.AXIS_RTRIGGER, KeyEvent.KEYCODE_BUTTON_R2),
-			leftX = stickAxis("left_x", MotionEvent.AXIS_X),
-			leftY = stickAxis("left_y", MotionEvent.AXIS_Y),
-			rightX = stickAxis("right_x", MotionEvent.AXIS_Z),
-			rightY = stickAxis("right_y", MotionEvent.AXIS_RZ)
+			leftX = leftX,
+			leftY = leftY,
+			rightX = rightX,
+			rightY = rightY
 		)
+	}
+
+	private fun applyRadialDeadzone(x: Float, y: Float, deadzone: Float): Pair<Short, Short>
+	{
+		val cx = x.coerceIn(-1.0f, 1.0f)
+		val cy = y.coerceIn(-1.0f, 1.0f)
+		if(deadzone <= 0.001f)
+			return (cx * Short.MAX_VALUE).toInt().toShort() to (cy * Short.MAX_VALUE).toInt().toShort()
+		val mag = kotlin.math.hypot(cx.toDouble(), cy.toDouble()).toFloat()
+		if(mag <= deadzone)
+			return 0.toShort() to 0.toShort()
+		val scaledMag = ((mag - deadzone) / (1.0f - deadzone)).coerceIn(0.0f, 1.0f)
+		val scale = scaledMag / mag
+		val rx = (cx * scale).coerceIn(-1.0f, 1.0f)
+		val ry = (cy * scale).coerceIn(-1.0f, 1.0f)
+		return (rx * Short.MAX_VALUE).toInt().toShort() to (ry * Short.MAX_VALUE).toInt().toShort()
 	}
 
 	private fun normalizeStickAxis(value: Float, axis: Int, device: InputDevice?): Float

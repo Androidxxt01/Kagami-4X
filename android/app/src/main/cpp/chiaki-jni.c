@@ -219,7 +219,7 @@ static void android_chiaki_event_cb(ChiakiEvent *event, void *user)
 	detach_thread_jni(attached);
 }
 
-JNIEXPORT void JNICALL JNI_FCN(sessionCreate)(JNIEnv *env, jobject obj, jobject result, jobject connect_info_obj, jstring log_file_str, jboolean log_verbose, jobject java_session)
+JNIEXPORT void JNICALL JNI_FCN(sessionCreate)(JNIEnv *env, jobject obj, jobject result, jobject connect_info_obj, jstring log_file_str, jboolean log_verbose, jboolean low_latency, jobject java_session)
 {
 	AndroidChiakiSession *session = NULL;
 	ChiakiLog *log = malloc(sizeof(ChiakiLog));
@@ -294,7 +294,7 @@ JNIEXPORT void JNICALL JNI_FCN(sessionCreate)(JNIEnv *env, jobject obj, jobject 
 	memset(session, 0, sizeof(AndroidChiakiSession));
 	session->log = log;
 	err = android_chiaki_video_decoder_init(&session->video_decoder, log, connect_info.video_profile.width, connect_info.video_profile.height,
-			connect_info.ps5 ? connect_info.video_profile.codec : CHIAKI_CODEC_H264);
+			connect_info.ps5 ? connect_info.video_profile.codec : CHIAKI_CODEC_H264, low_latency == JNI_TRUE);
 	if(err != CHIAKI_ERR_SUCCESS)
 	{
 		free(session);
@@ -498,6 +498,48 @@ JNIEXPORT void JNICALL JNI_FCN(sessionSetLoginPin)(JNIEnv *env, jobject obj, jlo
 		return;
 	chiaki_session_set_login_pin(&session->session, (const uint8_t *)pin, strlen(pin));
 	E->ReleaseStringUTFChars(env, pin_java, pin);
+}
+
+JNIEXPORT jboolean JNICALL JNI_FCN(sessionGetVideoStats)(JNIEnv *env, jobject obj, jlong ptr, jlongArray out_stats)
+{
+	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session || !out_stats || E->GetArrayLength(env, out_stats) < 5)
+		return JNI_FALSE;
+	AndroidChiakiVideoStats stats;
+	android_chiaki_video_decoder_get_stats(&session->video_decoder, &stats);
+	jlong values[5] = {
+		(jlong)stats.frames_received,
+		(jlong)stats.frames_decoded,
+		(jlong)stats.bytes_received,
+		(jlong)stats.frames_lost,
+		(jlong)stats.frames_recovered
+	};
+	E->SetLongArrayRegion(env, out_stats, 0, 5, values);
+	return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL JNI_FCN(sessionSetAudioVolume)(JNIEnv *env, jobject obj, jlong ptr, jfloat volume)
+{
+	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session)
+		return;
+	android_chiaki_audio_output_set_volume(session->audio_output, (float)volume);
+}
+
+JNIEXPORT void JNICALL JNI_FCN(sessionSetAudioMuted)(JNIEnv *env, jobject obj, jlong ptr, jboolean muted)
+{
+	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session)
+		return;
+	android_chiaki_audio_output_set_muted(session->audio_output, muted == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL JNI_FCN(sessionReconnectAudio)(JNIEnv *env, jobject obj, jlong ptr)
+{
+	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session)
+		return;
+	android_chiaki_audio_output_reconnect(session->audio_output);
 }
 
 typedef struct android_discovery_service_t

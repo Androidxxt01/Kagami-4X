@@ -14,7 +14,7 @@
 
 static void *android_chiaki_video_decoder_output_thread_func(void *user);
 
-ChiakiErrorCode android_chiaki_video_decoder_init(AndroidChiakiVideoDecoder *decoder, ChiakiLog *log, int32_t target_width, int32_t target_height, ChiakiCodec codec)
+ChiakiErrorCode android_chiaki_video_decoder_init(AndroidChiakiVideoDecoder *decoder, ChiakiLog *log, int32_t target_width, int32_t target_height, ChiakiCodec codec, bool low_latency)
 {
 	decoder->log = log;
 	decoder->codec = NULL;
@@ -23,9 +23,26 @@ ChiakiErrorCode android_chiaki_video_decoder_init(AndroidChiakiVideoDecoder *dec
 	decoder->target_width = target_width;
 	decoder->target_height = target_height;
 	decoder->target_codec = codec;
+	decoder->low_latency = low_latency;
 	decoder->output_thread_started = false;
 	decoder->shutdown_output = false;
+	atomic_init(&decoder->frames_received, 0);
+	atomic_init(&decoder->frames_decoded, 0);
+	atomic_init(&decoder->bytes_received, 0);
+	atomic_init(&decoder->frames_lost, 0);
+	atomic_init(&decoder->frames_recovered, 0);
 	return chiaki_mutex_init(&decoder->codec_mutex, false);
+}
+
+void android_chiaki_video_decoder_get_stats(AndroidChiakiVideoDecoder *decoder, AndroidChiakiVideoStats *stats)
+{
+	if(!decoder || !stats)
+		return;
+	stats->frames_received = atomic_load_explicit(&decoder->frames_received, memory_order_relaxed);
+	stats->frames_decoded = atomic_load_explicit(&decoder->frames_decoded, memory_order_relaxed);
+	stats->bytes_received = atomic_load_explicit(&decoder->bytes_received, memory_order_relaxed);
+	stats->frames_lost = atomic_load_explicit(&decoder->frames_lost, memory_order_relaxed);
+	stats->frames_recovered = atomic_load_explicit(&decoder->frames_recovered, memory_order_relaxed);
 }
 
 static void kill_decoder(AndroidChiakiVideoDecoder *decoder)
@@ -127,7 +144,7 @@ void android_chiaki_video_decoder_set_surface(AndroidChiakiVideoDecoder *decoder
 	}
 
 	const char *mime = chiaki_codec_is_h265(decoder->target_codec) ? "video/hevc" : "video/avc";
-	CHIAKI_LOGI(decoder->log, "Initializing decoder with mime %s", mime);
+	CHIAKI_LOGI(decoder->log, "Initializing decoder with mime %s (low_latency=%d)", mime, decoder->low_latency ? 1 : 0);
 
 	decoder->codec = AMediaCodec_createDecoderByType(mime);
 	if(!decoder->codec)
@@ -140,8 +157,24 @@ void android_chiaki_video_decoder_set_surface(AndroidChiakiVideoDecoder *decoder
 	AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
 	AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, decoder->target_width);
 	AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, decoder->target_height);
+	if(decoder->low_latency)
+	{
+		AMediaFormat_setInt32(format, "low-latency", 1);
+		AMediaFormat_setInt32(format, "priority", 0);
+		AMediaFormat_setInt32(format, "operating-rate", 32767);
+	}
 
 	media_status_t r = AMediaCodec_configure(decoder->codec, format, decoder->window, NULL, 0);
+	if(r != AMEDIA_OK && decoder->low_latency)
+	{
+		CHIAKI_LOGW(decoder->log, "AMediaCodec_configure() with low-latency hints failed (%d), retrying with standard format", (int)r);
+		AMediaFormat_delete(format);
+		format = AMediaFormat_new();
+		AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
+		AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, decoder->target_width);
+		AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, decoder->target_height);
+		r = AMediaCodec_configure(decoder->codec, format, decoder->window, NULL, 0);
+	}
 	if(r != AMEDIA_OK)
 	{
 		CHIAKI_LOGE(decoder->log, "AMediaCodec_configure() failed: %d", (int)r);
@@ -185,6 +218,13 @@ bool android_chiaki_video_decoder_video_sample(uint8_t *buf, size_t buf_size, in
 {
 	bool r = true;
 	AndroidChiakiVideoDecoder *decoder = user;
+	atomic_fetch_add_explicit(&decoder->frames_received, 1, memory_order_relaxed);
+	atomic_fetch_add_explicit(&decoder->bytes_received, (uint64_t)buf_size, memory_order_relaxed);
+	if(frames_lost > 0)
+		atomic_fetch_add_explicit(&decoder->frames_lost, (uint64_t)frames_lost, memory_order_relaxed);
+	if(frame_recovered)
+		atomic_fetch_add_explicit(&decoder->frames_recovered, 1, memory_order_relaxed);
+
 	chiaki_mutex_lock(&decoder->codec_mutex);
 
 	if(!decoder->codec || decoder->shutdown_output)
@@ -244,7 +284,10 @@ static void *android_chiaki_video_decoder_output_thread_func(void *user)
 		ssize_t status = AMediaCodec_dequeueOutputBuffer(decoder->codec, &info, 100000);
 		if(status >= 0)
 		{
-			AMediaCodec_releaseOutputBuffer(decoder->codec, (size_t)status, info.size != 0);
+			bool render = info.size != 0;
+			AMediaCodec_releaseOutputBuffer(decoder->codec, (size_t)status, render);
+			if(render)
+				atomic_fetch_add_explicit(&decoder->frames_decoded, 1, memory_order_relaxed);
 			if(info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM)
 			{
 				CHIAKI_LOGI(decoder->log, "AMediaCodec reported EOS");

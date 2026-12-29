@@ -4,12 +4,15 @@ package com.metallic.chiaki.stream
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.content.res.ColorStateList
 import androidx.appcompat.app.AlertDialog
 import android.graphics.Matrix
 import android.os.*
 import android.view.*
 import android.widget.EditText
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.core.view.ViewCompat
@@ -22,12 +25,13 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.metallic.chiaki.R
-import com.metallic.chiaki.common.Preferences
 import com.metallic.chiaki.common.ext.viewModelFactory
 import com.metallic.chiaki.databinding.ActivityStreamBinding
+import com.metallic.chiaki.lib.Codec
 import com.metallic.chiaki.lib.ConnectInfo
 import com.metallic.chiaki.lib.ConnectVideoProfile
 import com.metallic.chiaki.lib.ControllerState
+import com.metallic.chiaki.lib.VideoStats
 import com.metallic.chiaki.session.*
 import com.metallic.chiaki.touchcontrols.DefaultTouchControlsFragment
 import com.metallic.chiaki.touchcontrols.TouchControlsFragment
@@ -35,7 +39,6 @@ import com.metallic.chiaki.touchcontrols.TouchpadOnlyFragment
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlin.math.min
 
 private sealed class DialogContents
 private object StreamQuitDialog: DialogContents()
@@ -48,6 +51,7 @@ class StreamActivity : AppCompatActivity()
 	{
 		const val EXTRA_CONNECT_INFO = "connect_info"
 		private const val HIDE_UI_TIMEOUT_MS = 2000L
+		private const val STATS_POLL_INTERVAL_MS = 1000L
 	}
 
 	private lateinit var viewModel: StreamViewModel
@@ -56,7 +60,10 @@ class StreamActivity : AppCompatActivity()
 
 	private val uiVisibilityHandler = Handler(Looper.getMainLooper())
 	private var specialControlsVisibilityOverride: Boolean? = null
-	private var vibrator: Vibrator? = null
+	private var rumbleController: RumbleController? = null
+	private var activityResumed = false
+	private var lastStats: VideoStats? = null
+	private var lastStatsTimeMs: Long = 0L
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
@@ -82,12 +89,22 @@ class StreamActivity : AppCompatActivity()
 		insetsController = WindowCompat.getInsetsController(window, window.decorView)
 		insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
+		val baseStatsMarginStart = (16 * resources.displayMetrics.density).toInt()
+		val baseStatsMarginTop = (12 * resources.displayMetrics.density).toInt()
 		ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
 			val systemBars = insets.isVisible(WindowInsetsCompat.Type.systemBars())
 			if(systemBars)
 				showOverlay()
 			else
 				hideOverlay()
+			val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+			val params = binding.statsOverlayTextView.layoutParams as? FrameLayout.LayoutParams
+			if(params != null)
+			{
+				params.marginStart = baseStatsMarginStart + cutout.left
+				params.topMargin = baseStatsMarginTop + cutout.top
+				binding.statsOverlayTextView.layoutParams = params
+			}
 			insets
 		}
 
@@ -139,6 +156,28 @@ class StreamActivity : AppCompatActivity()
 			showOverlay()
 		}
 
+		val activeTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.primary))
+		val idleTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.stream_text))
+
+		viewModel.audioMuted.observe(this, Observer { muted ->
+			binding.audioMuteButton.setIconResource(if(muted) R.drawable.ic_volume_off else R.drawable.ic_volume)
+			binding.audioMuteButton.iconTint = if(muted) activeTint else idleTint
+		})
+		binding.audioMuteButton.setOnClickListener {
+			viewModel.toggleAudioMuted()
+			showOverlay()
+		}
+
+		viewModel.statsOverlayEnabled.observe(this, Observer { enabled ->
+			binding.statsOverlayTextView.isVisible = enabled
+			binding.statsToggleButton.iconTint = if(enabled) activeTint else idleTint
+			updateStatsPolling()
+		})
+		binding.statsToggleButton.setOnClickListener {
+			viewModel.toggleStatsOverlayEnabled()
+			showOverlay()
+		}
+
 		binding.displayModeToggle.addOnButtonCheckedListener { _, _, _ ->
 			adjustStreamViewAspect()
 			showOverlay()
@@ -149,21 +188,12 @@ class StreamActivity : AppCompatActivity()
 		viewModel.session.state.observe(this, Observer { this.stateChanged(it) })
 		adjustStreamViewAspect()
 
-		if(Preferences(this).rumbleEnabled)
+		if(viewModel.preferences.rumbleEnabled)
 		{
-			@Suppress("DEPRECATION")
-			val v = getSystemService(VIBRATOR_SERVICE) as? Vibrator
-			vibrator = v
+			val controller = RumbleController(this, viewModel.preferences.rumbleIntensity / 100.0f)
+			rumbleController = controller
 			viewModel.session.rumbleState.observe(this, Observer {
-				val amplitude = min(255, (it.left.toInt() + it.right.toInt()) / 2)
-				v?.cancel()
-				if(amplitude == 0 || v == null)
-					return@Observer
-				if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-					v.vibrate(VibrationEffect.createOneShot(1000, amplitude))
-				else
-					@Suppress("DEPRECATION")
-					v.vibrate(1000)
+				controller.rumble(it.left, it.right)
 			})
 		}
 	}
@@ -219,24 +249,33 @@ class StreamActivity : AppCompatActivity()
 	override fun onResume()
 	{
 		super.onResume()
+		activityResumed = true
 		hideSystemUI()
 		applySpecialControlsVisibilityMode()
+		rumbleController?.setIntensity(viewModel.preferences.rumbleIntensity / 100.0f)
+		viewModel.session.setAudioVolume(viewModel.preferences.audioVolume / 100.0f)
 		viewModel.session.resume()
+		updateStatsPolling()
 	}
 
 	override fun onPause()
 	{
 		super.onPause()
+		activityResumed = false
 		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
-		vibrator?.cancel()
+		uiVisibilityHandler.removeCallbacks(statsPollRunnable)
+		lastStats = null
+		rumbleController?.cancel()
 		viewModel.session.pause()
 	}
 
 	override fun onDestroy()
 	{
 		super.onDestroy()
+		activityResumed = false
 		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
-		vibrator?.cancel()
+		uiVisibilityHandler.removeCallbacks(statsPollRunnable)
+		rumbleController?.cancel()
 		dialog?.dismiss()
 		dialog = null
 		controlsJobs.values.forEach { it.cancel() }
@@ -247,11 +286,62 @@ class StreamActivity : AppCompatActivity()
 
 	private fun reconnect()
 	{
+		lastStats = null
 		viewModel.session.shutdown()
 		viewModel.session.resume()
+		updateStatsPolling()
 	}
 
 	private val hideSystemUIRunnable = Runnable { hideSystemUI() }
+
+	private val statsPollRunnable = object: Runnable {
+		override fun run()
+		{
+			if(!activityResumed || viewModel.statsOverlayEnabled.value != true)
+				return
+			val stats = viewModel.session.getVideoStats()
+			val now = SystemClock.elapsedRealtime()
+			val profile = viewModel.session.connectInfo.videoProfile
+			val codecLabel = if(viewModel.session.connectInfo.ps5 && profile.codec != Codec.CODEC_H264) "H265" else "H264"
+			var fps = 0.0
+			var mbps = 0.0
+			val prev = lastStats
+			if(stats != null && prev != null && stats.framesReceived >= prev.framesReceived)
+			{
+				val elapsedSec = (now - lastStatsTimeMs) / 1000.0
+				if(elapsedSec > 0.05)
+				{
+					fps = ((stats.framesDecoded - prev.framesDecoded).coerceAtLeast(0L)) / elapsedSec
+					mbps = (((stats.bytesReceived - prev.bytesReceived).coerceAtLeast(0L)) * 8.0) / (elapsedSec * 1_000_000.0)
+				}
+			}
+			if(stats != null)
+			{
+				lastStats = stats
+				lastStatsTimeMs = now
+			}
+			binding.statsOverlayTextView.text = getString(
+				R.string.stream_stats_format,
+				profile.width,
+				profile.height,
+				codecLabel,
+				fps,
+				mbps,
+				stats?.framesLost ?: 0L
+			)
+			uiVisibilityHandler.postDelayed(this, STATS_POLL_INTERVAL_MS)
+		}
+	}
+
+	private fun updateStatsPolling()
+	{
+		uiVisibilityHandler.removeCallbacks(statsPollRunnable)
+		if(activityResumed && viewModel.statsOverlayEnabled.value == true)
+		{
+			lastStats = null
+			uiVisibilityHandler.post(statsPollRunnable)
+		}
+	}
 
 	private fun showOverlay()
 	{

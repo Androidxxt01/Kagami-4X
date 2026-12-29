@@ -84,6 +84,16 @@ class Preferences(context: Context)
 		get() = sharedPreferences.getBoolean(rumbleEnabledKey, true)
 		set(value) { sharedPreferences.edit().putBoolean(rumbleEnabledKey, value).apply() }
 
+	val rumbleIntensityKey get() = resources.getString(R.string.preferences_rumble_intensity_key)
+	var rumbleIntensity: Int
+		get() = sharedPreferences.getInt(rumbleIntensityKey, 100).coerceIn(25, 150)
+		set(value) { sharedPreferences.edit().putInt(rumbleIntensityKey, value.coerceIn(25, 150)).apply() }
+
+	val analogDeadzoneKey get() = resources.getString(R.string.preferences_analog_deadzone_key)
+	var analogDeadzone: Int
+		get() = sharedPreferences.getInt(analogDeadzoneKey, 0).coerceIn(0, 30)
+		set(value) { sharedPreferences.edit().putInt(analogDeadzoneKey, value.coerceIn(0, 30)).apply() }
+
 	val motionEnabledKey get() = resources.getString(R.string.preferences_motion_enabled_key)
 	var motionEnabled
 		get() = sharedPreferences.getBoolean(motionEnabledKey, true)
@@ -103,6 +113,21 @@ class Preferences(context: Context)
 	var swapCrossMoon
 		get() = sharedPreferences.getBoolean(swapCrossMoonKey, false)
 		set(value) { sharedPreferences.edit().putBoolean(swapCrossMoonKey, value).apply() }
+
+	val lowLatencyEnabledKey get() = resources.getString(R.string.preferences_low_latency_enabled_key)
+	var lowLatencyEnabled
+		get() = sharedPreferences.getBoolean(lowLatencyEnabledKey, true)
+		set(value) { sharedPreferences.edit().putBoolean(lowLatencyEnabledKey, value).apply() }
+
+	val statsOverlayEnabledKey get() = resources.getString(R.string.preferences_stats_overlay_enabled_key)
+	var statsOverlayEnabled
+		get() = sharedPreferences.getBoolean(statsOverlayEnabledKey, false)
+		set(value) { sharedPreferences.edit().putBoolean(statsOverlayEnabledKey, value).apply() }
+
+	val audioVolumeKey get() = resources.getString(R.string.preferences_audio_volume_key)
+	var audioVolume: Int
+		get() = sharedPreferences.getInt(audioVolumeKey, 100).coerceIn(0, 150)
+		set(value) { sharedPreferences.edit().putInt(audioVolumeKey, value.coerceIn(0, 150)).apply() }
 
 	val resolutionKey get() = resources.getString(R.string.preferences_resolution_key)
 	var resolution

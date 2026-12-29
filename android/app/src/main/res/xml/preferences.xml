@@ -41,6 +41,18 @@
             app:summary="@string/preferences_rumble_enabled_summary"
             app:icon="@drawable/ic_rumble" />
 
+        <ListPreference
+            app:key="@string/preferences_rumble_intensity_key"
+            app:title="@string/preferences_rumble_intensity_title"
+            app:summary="%s"
+            app:icon="@drawable/ic_rumble" />
+
+        <ListPreference
+            app:key="@string/preferences_analog_deadzone_key"
+            app:title="@string/preferences_analog_deadzone_title"
+            app:summary="%s"
+            app:icon="@drawable/ic_gamepad" />
+
         <SwitchPreference
             app:key="@string/preferences_motion_enabled_key"
             app:title="@string/preferences_motion_enabled_title"
@@ -92,6 +104,24 @@
             app:title="@string/preferences_codec_title"
             app:summary="%s"
             app:icon="@drawable/ic_codec"/>
+
+        <SwitchPreference
+            app:key="@string/preferences_low_latency_enabled_key"
+            app:title="@string/preferences_low_latency_enabled_title"
+            app:summary="@string/preferences_low_latency_enabled_summary"
+            app:icon="@drawable/ic_low_latency"/>
+
+        <SwitchPreference
+            app:key="@string/preferences_stats_overlay_enabled_key"
+            app:title="@string/preferences_stats_overlay_enabled_title"
+            app:summary="@string/preferences_stats_overlay_enabled_summary"
+            app:icon="@drawable/ic_stats"/>
+
+        <ListPreference
+            app:key="@string/preferences_audio_volume_key"
+            app:title="@string/preferences_audio_volume_title"
+            app:summary="%s"
+            app:icon="@drawable/ic_volume"/>
     </PreferenceCategory>
 
     <PreferenceCategory
