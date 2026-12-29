@@ -117,6 +117,15 @@
                         app:backgroundTint="@color/primary"
                         app:cornerRadius="12dp" />
 
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/autoConnectSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/tailscale_auto_connect_title"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/openLoginButton"
                         style="@style/Widget.Material3.Button.TonalButton"

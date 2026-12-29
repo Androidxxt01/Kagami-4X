@@ -33,6 +33,7 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 		"stream_gamepad_combos_enabled" -> preferences.gamepadCombosEnabled
 		"stream_ask_sleep_on_disconnect" -> preferences.askSleepOnDisconnect
 		"stream_mic_push_to_talk" -> preferences.micPushToTalk
+		"tailscale_auto_connect" -> preferences.tailscaleAutoConnect
 		else -> defValue
 	}
 
@@ -51,6 +52,7 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 			"stream_gamepad_combos_enabled" -> preferences.gamepadCombosEnabled = value
 			"stream_ask_sleep_on_disconnect" -> preferences.askSleepOnDisconnect = value
 			"stream_mic_push_to_talk" -> preferences.micPushToTalk = value
+			"tailscale_auto_connect" -> preferences.tailscaleAutoConnect = value
 		}
 	}
 

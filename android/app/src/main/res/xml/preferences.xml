@@ -25,6 +25,12 @@
             app:icon="@drawable/ic_vpn_tunnel"/>
 
         <SwitchPreference
+            app:key="tailscale_auto_connect"
+            app:title="@string/tailscale_auto_connect_title"
+            app:summary="@string/tailscale_auto_connect_summary"
+            app:icon="@drawable/ic_vpn_tunnel"/>
+
+        <SwitchPreference
             app:key="stream_ask_sleep_on_disconnect"
             app:title="@string/preferences_ask_sleep_title"
             app:summary="@string/preferences_ask_sleep_summary"

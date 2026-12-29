@@ -296,4 +296,8 @@ class Preferences(context: Context)
 	var dualsenseTriggerStrength: Int
 		get() = sharedPreferences.getInt("dualsense_trigger_strength", 0).coerceIn(0, 3)
 		set(value) { sharedPreferences.edit().putInt("dualsense_trigger_strength", value.coerceIn(0, 3)).apply() }
+
+	var tailscaleAutoConnect: Boolean
+		get() = sharedPreferences.getBoolean("tailscale_auto_connect", false)
+		set(value) { sharedPreferences.edit().putBoolean("tailscale_auto_connect", value).apply() }
 }

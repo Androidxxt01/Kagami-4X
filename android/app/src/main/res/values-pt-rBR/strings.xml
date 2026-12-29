@@ -380,5 +380,7 @@
     <string name="renderer_dialog_vulkan_ok">Compatível! Renderizador Vulkan 1.3 selecionado e ativado.\n\nGPU: %s</string>
     <string name="renderer_dialog_vulkan_fail">Não compatível neste dispositivo (%s).\n\nO renderizador foi mantido em OpenGL ES.</string>
     <string name="renderer_dialog_selected_ok">Compatível! Renderizador %s selecionado e ativado neste dispositivo.</string>
+    <string name="tailscale_auto_connect_title">Conectar Tailscale ao abrir o app</string>
+    <string name="tailscale_auto_connect_summary">Inicia automaticamente o túnel Tailscale embutido quando você entra no Kagami 4X</string>
 </resources>
 

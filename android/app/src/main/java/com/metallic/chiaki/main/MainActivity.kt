@@ -51,6 +51,35 @@ class MainActivity : AppCompatActivity()
 			openPsnRemotePlayPicker()
 	}
 
+	private val tailscaleVpnPermissionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+		if(result.resultCode == Activity.RESULT_OK)
+			startTailscaleTunnel()
+	}
+
+	private fun maybeAutoConnectTailscale()
+	{
+		if(!Preferences(this).tailscaleAutoConnect)
+			return
+		if(com.metallic.chiaki.tunnel.TailscaleState.state.value.isActive)
+			return
+		val prepareIntent = android.net.VpnService.prepare(this)
+		if(prepareIntent != null)
+			tailscaleVpnPermissionLauncher.launch(prepareIntent)
+		else
+			startTailscaleTunnel()
+	}
+
+	private fun startTailscaleTunnel()
+	{
+		val intent = Intent(this, com.metallic.chiaki.tunnel.KagamiTailscaleVpnService::class.java).apply {
+			action = com.metallic.chiaki.tunnel.KagamiTailscaleVpnService.ACTION_START
+		}
+		if(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
+			startForegroundService(intent)
+		else
+			startService(intent)
+	}
+
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
 		super.onCreate(savedInstanceState)
@@ -93,6 +122,8 @@ class MainActivity : AppCompatActivity()
 			discoveryMenuItem?.let { updateDiscoveryMenuItem(it, active) }
 			updateEmptyInfo()
 		})
+
+		maybeAutoConnectTailscale()
 	}
 
 	private fun updateEmptyInfo()

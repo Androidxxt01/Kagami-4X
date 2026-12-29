@@ -407,5 +407,7 @@
     <string name="renderer_dialog_vulkan_ok">Compatible! Vulkan 1.3 renderer selected and active.\n\nGPU: %s</string>
     <string name="renderer_dialog_vulkan_fail">Not compatible on this device (%s).\n\nKept OpenGL ES renderer instead.</string>
     <string name="renderer_dialog_selected_ok">Compatible! %s renderer selected and active on this device.</string>
+    <string name="tailscale_auto_connect_title">Auto-connect Tailscale on startup</string>
+    <string name="tailscale_auto_connect_summary">Automatically start the built-in Tailscale tunnel when opening Kagami 4X</string>
 </resources>
 

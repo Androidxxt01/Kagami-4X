@@ -56,6 +56,12 @@ class TailscaleActivity : AppCompatActivity()
 
 		binding.toolbar.setNavigationOnClickListener { finish() }
 
+		val prefs = Preferences(this)
+		binding.autoConnectSwitch.isChecked = prefs.tailscaleAutoConnect
+		binding.autoConnectSwitch.setOnCheckedChangeListener { _, isChecked ->
+			prefs.tailscaleAutoConnect = isChecked
+		}
+
 		binding.toggleTunnelButton.setOnClickListener {
 			val current = TailscaleState.state.value
 			if(current.isActive)
