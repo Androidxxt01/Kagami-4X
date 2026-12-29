@@ -316,5 +316,17 @@
     <string name="tailscale_tutorial_step4_title">4. Tap your console to play from anywhere</string>
     <string name="tailscale_tutorial_step4_body">Once connected, your PS4/PS5 will appear under \"Tailnet Devices\" with its 100.x.x.x IP. Tap it to launch Remote Play immediately using your Remote Video Profile (configurable in Settings → Stream Remote).</string>
     <string name="tailscale_tutorial_open_portal">Open Tailscale Admin Console</string>
+    <string name="action_close">Close</string>
+    <string name="stream_sidebar_video">Video</string>
+    <string name="stream_sidebar_controls">Controls</string>
+    <string name="stream_sidebar_audio">Audio &amp; Mic</string>
+    <string name="stream_sidebar_stats">Stats HUD</string>
+    <string name="stream_frame_gen_title">Frame Generation (ZeroFG)</string>
+    <string name="stream_fg_off">Off</string>
+    <string name="stream_frame_gen_hint">Vulkan 1.3 • 30→60 / 60→120 fps</string>
+    <string name="stream_frame_gen_unavailable">Vulkan 1.3 not supported on this GPU</string>
+    <string name="stream_frame_gen_hdr_unavailable">Unavailable in 10-bit HDR10 mode</string>
+    <string name="stream_frame_gen_fallback">ZeroFG Vulkan 1.3 unavailable — switched to standard mode</string>
+    <string name="stream_display_mode_title">Aspect &amp; Display</string>
 </resources>
 

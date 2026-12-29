@@ -61,6 +61,8 @@ class StreamActivity : AppCompatActivity()
 		private const val STATS_POLL_INTERVAL_MS = 1000L
 	}
 
+	private enum class SidebarTab { VIDEO, CONTROLS, AUDIO }
+
 	private lateinit var viewModel: StreamViewModel
 	private lateinit var binding: ActivityStreamBinding
 	private lateinit var insetsController: WindowInsetsControllerCompat
@@ -70,6 +72,11 @@ class StreamActivity : AppCompatActivity()
 	private var rumbleController: RumbleController? = null
 	private var micStreamer: MicrophoneStreamer? = null
 	private var glVideoRenderer: GlVideoSurfaceRenderer? = null
+	private var zeroFgRenderer: ZeroFgSurfaceRenderer? = null
+	private var isHdrStream = false
+	private var vulkan13Supported = false
+	private var activeSidebarTab: SidebarTab? = null
+	private var updatingFrameGenUi = false
 	private var activityResumed = false
 	private var lastStats: VideoStats? = null
 	private var lastStatsTimeMs: Long = 0L
@@ -112,11 +119,6 @@ class StreamActivity : AppCompatActivity()
 		val baseStatsMarginStart = (16 * resources.displayMetrics.density).toInt()
 		val baseStatsMarginTop = (12 * resources.displayMetrics.density).toInt()
 		ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
-			val systemBars = insets.isVisible(WindowInsetsCompat.Type.systemBars())
-			if(systemBars)
-				showOverlay()
-			else
-				hideOverlay()
 			val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
 			val params = binding.statsOverlayTextView.layoutParams as? FrameLayout.LayoutParams
 			if(params != null)
@@ -137,7 +139,6 @@ class StreamActivity : AppCompatActivity()
 		binding.onScreenControlsSwitch.setOnCheckedChangeListener { _, isChecked ->
 			viewModel.setOnScreenControlsEnabled(isChecked)
 			applySpecialControlsVisibilityMode()
-			showOverlay()
 		}
 
 		viewModel.touchpadOnlyEnabled.observe(this, Observer {
@@ -149,7 +150,6 @@ class StreamActivity : AppCompatActivity()
 		binding.touchpadOnlySwitch.setOnCheckedChangeListener { _, isChecked ->
 			viewModel.setTouchpadOnlyEnabled(isChecked)
 			applySpecialControlsVisibilityMode()
-			showOverlay()
 		}
 		viewModel.input.inputDevicesChangedCallback = {
 			applySpecialControlsVisibilityMode()
@@ -160,7 +160,6 @@ class StreamActivity : AppCompatActivity()
 			viewModel.setTouchpadOnlyEnabled(false)
 			viewModel.setOnScreenControlsEnabled(enabled)
 			applySpecialControlsVisibilityMode()
-			showOverlay()
 		}
 		viewModel.input.toggleOnScreenTouchpadCallback = {
 			val enabled = !(viewModel.touchpadOnlyEnabled.value ?: false)
@@ -168,12 +167,11 @@ class StreamActivity : AppCompatActivity()
 			viewModel.setTouchpadOnlyEnabled(enabled)
 			viewModel.setOnScreenControlsEnabled(!enabled)
 			applySpecialControlsVisibilityMode()
-			showOverlay()
 		}
 		binding.controlLayoutButton.setOnClickListener {
+			hideOverlay()
 			(supportFragmentManager.findFragmentById(R.id.controlsFragment) as? DefaultTouchControlsFragment)
 				?.openControlLayoutEditor()
-			showOverlay()
 		}
 
 		val activeTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.primary))
@@ -185,7 +183,6 @@ class StreamActivity : AppCompatActivity()
 		})
 		binding.audioMuteButton.setOnClickListener {
 			viewModel.toggleAudioMuted()
-			showOverlay()
 		}
 
 		viewModel.statsOverlayEnabled.observe(this, Observer { enabled ->
@@ -195,56 +192,57 @@ class StreamActivity : AppCompatActivity()
 		})
 		binding.statsToggleButton.setOnClickListener {
 			viewModel.toggleStatsOverlayEnabled()
-			showOverlay()
 		}
 
 		micStreamer = MicrophoneStreamer { viewModel.session.activeSession }
 		binding.micToggleButton.setOnClickListener {
 			toggleMicrophone()
-			showOverlay()
 		}
 
 		binding.pipButton.isVisible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
 			packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 		binding.pipButton.setOnClickListener {
+			hideOverlay()
 			enterPipMode()
 		}
 
+		binding.disconnectButton.setOnClickListener {
+			finish()
+		}
+
+		binding.closeSidebarButton.setOnClickListener {
+			hideOverlay()
+		}
+
+		binding.overlay.setOnClickListener {
+			hideOverlay()
+		}
+
+		binding.tabVideoButton.setOnClickListener {
+			selectSidebarTab(if(activeSidebarTab == SidebarTab.VIDEO) null else SidebarTab.VIDEO)
+		}
+		binding.tabControlsButton.setOnClickListener {
+			selectSidebarTab(if(activeSidebarTab == SidebarTab.CONTROLS) null else SidebarTab.CONTROLS)
+		}
+		binding.tabAudioButton.setOnClickListener {
+			selectSidebarTab(if(activeSidebarTab == SidebarTab.AUDIO) null else SidebarTab.AUDIO)
+		}
+
 		binding.overlayMenuButton.setOnClickListener {
-			if(binding.overlay.visibility == View.VISIBLE && binding.overlay.alpha > 0.5f)
+			if(binding.overlay.isVisible)
 				hideOverlay()
 			else
 				showOverlay()
 		}
 
-		val isHdrStream = connectInfo.videoProfile.codec == Codec.CODEC_H265_HDR
-		if(!isHdrStream)
-		{
-			val renderer = GlVideoSurfaceRenderer(binding.surfaceView) { decoderSurface ->
-				runOnUiThread {
-					viewModel.session.setExternalSurface(decoderSurface)
-				}
-			}
-			renderer.sharpness = sharpeningFactorFor(viewModel.preferences.videoSharpening)
-			renderer.attach()
-			glVideoRenderer = renderer
-		}
-		else
-		{
-			// Preserve native 10-bit HDR10 hardware surface path
-			viewModel.session.attachToSurfaceView(binding.surfaceView)
-		}
+		isHdrStream = connectInfo.videoProfile.codec == Codec.CODEC_H265_HDR
+		vulkan13Supported = !isHdrStream &&
+			Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+			runCatching { ZeroFgNative.isVulkan13Supported() }.getOrDefault(false)
 
-		updateSharpeningButtonUi(viewModel.preferences.videoSharpening)
-		binding.sharpeningButton.isVisible = !isHdrStream
-		binding.sharpeningButton.setOnClickListener {
-			val next = (viewModel.preferences.videoSharpening + 1) % 4
-			viewModel.preferences.videoSharpening = next
-			glVideoRenderer?.sharpness = sharpeningFactorFor(next)
-			updateSharpeningButtonUi(next)
-			Toast.makeText(this, sharpeningLabelRes(next), Toast.LENGTH_SHORT).show()
-			showOverlay()
-		}
+		val initialFgMode = if(vulkan13Supported) viewModel.preferences.frameGenerationMode else 0
+		setupVideoRenderer(initialFgMode)
+		setupVideoSubPanelUi(initialFgMode)
 
 		val savedDisplayBtn = when(viewModel.preferences.streamDisplayMode)
 		{
@@ -264,7 +262,6 @@ class StreamActivity : AppCompatActivity()
 				else -> "fit"
 			}
 			adjustStreamViewAspect()
-			showOverlay()
 		}
 
 		viewModel.session.state.observe(this, Observer { this.stateChanged(it) })
@@ -277,6 +274,199 @@ class StreamActivity : AppCompatActivity()
 			viewModel.session.rumbleState.observe(this, Observer {
 				controller.rumble(it.left, it.right)
 			})
+		}
+	}
+
+	private fun setupVideoSubPanelUi(currentFgMode: Int)
+	{
+		binding.fg2xButton.isEnabled = vulkan13Supported
+		binding.fg3xButton.isEnabled = vulkan13Supported
+		binding.frameGenStatusText.setText(
+			when
+			{
+				isHdrStream -> R.string.stream_frame_gen_hdr_unavailable
+				vulkan13Supported -> R.string.stream_frame_gen_hint
+				else -> R.string.stream_frame_gen_unavailable
+			}
+		)
+
+		updatingFrameGenUi = true
+		binding.frameGenToggle.check(
+			when(currentFgMode)
+			{
+				2 -> R.id.fg_2x_button
+				3 -> R.id.fg_3x_button
+				else -> R.id.fg_off_button
+			}
+		)
+		updatingFrameGenUi = false
+
+		binding.frameGenToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+			if(!isChecked || updatingFrameGenUi) return@addOnButtonCheckedListener
+			val mode = when(checkedId)
+			{
+				R.id.fg_2x_button -> 2
+				R.id.fg_3x_button -> 3
+				else -> 0
+			}
+			if(mode >= 2 && !vulkan13Supported)
+			{
+				Toast.makeText(this, R.string.stream_frame_gen_unavailable, Toast.LENGTH_SHORT).show()
+				updatingFrameGenUi = true
+				binding.frameGenToggle.check(R.id.fg_off_button)
+				updatingFrameGenUi = false
+				return@addOnButtonCheckedListener
+			}
+			viewModel.preferences.frameGenerationMode = mode
+			applyFrameGenerationMode(mode)
+		}
+
+		val sharpeningVisible = !isHdrStream && currentFgMode == 0
+		binding.sharpeningSectionTitle.isVisible = sharpeningVisible
+		binding.sharpeningToggle.isVisible = sharpeningVisible
+		binding.sharpeningToggle.check(
+			when(viewModel.preferences.videoSharpening)
+			{
+				1 -> R.id.sharpen_low_button
+				2 -> R.id.sharpen_med_button
+				3 -> R.id.sharpen_high_button
+				else -> R.id.sharpen_off_button
+			}
+		)
+		binding.sharpeningToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+			if(!isChecked) return@addOnButtonCheckedListener
+			val level = when(checkedId)
+			{
+				R.id.sharpen_low_button -> 1
+				R.id.sharpen_med_button -> 2
+				R.id.sharpen_high_button -> 3
+				else -> 0
+			}
+			viewModel.preferences.videoSharpening = level
+			glVideoRenderer?.sharpness = sharpeningFactorFor(level)
+		}
+	}
+
+	private fun applyFrameGenerationMode(mode: Int)
+	{
+		val activeFg = zeroFgRenderer
+		if(mode >= 2 && activeFg != null)
+		{
+			activeFg.multiplier = mode
+			return
+		}
+		setupVideoRenderer(mode)
+		val sharpeningVisible = !isHdrStream && mode == 0
+		binding.sharpeningSectionTitle.isVisible = sharpeningVisible
+		binding.sharpeningToggle.isVisible = sharpeningVisible
+	}
+
+	private fun setupVideoRenderer(fgMode: Int)
+	{
+		zeroFgRenderer?.detach()
+		zeroFgRenderer = null
+		glVideoRenderer?.detach()
+		glVideoRenderer = null
+
+		if(isHdrStream)
+		{
+			viewModel.session.attachToSurfaceView(binding.surfaceView)
+			return
+		}
+
+		if(fgMode >= 2 && vulkan13Supported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+		{
+			val profile = viewModel.session.connectInfo.videoProfile
+			val fg = ZeroFgSurfaceRenderer(
+				surfaceView = binding.surfaceView,
+				videoWidth = profile.width,
+				videoHeight = profile.height,
+				initialMultiplier = fgMode,
+				onDecoderSurfaceChanged = { decoderSurface ->
+					runOnUiThread {
+						viewModel.session.setExternalSurface(decoderSurface)
+					}
+				},
+				onFallbackRequired = {
+					vulkan13Supported = false
+					viewModel.preferences.frameGenerationMode = 0
+					updatingFrameGenUi = true
+					binding.frameGenToggle.check(R.id.fg_off_button)
+					updatingFrameGenUi = false
+					binding.fg2xButton.isEnabled = false
+					binding.fg3xButton.isEnabled = false
+					binding.frameGenStatusText.setText(R.string.stream_frame_gen_unavailable)
+					binding.sharpeningSectionTitle.isVisible = true
+					binding.sharpeningToggle.isVisible = true
+					Toast.makeText(this, R.string.stream_frame_gen_fallback, Toast.LENGTH_LONG).show()
+					setupVideoRenderer(0)
+				}
+			)
+			fg.attach()
+			zeroFgRenderer = fg
+			return
+		}
+
+		val renderer = GlVideoSurfaceRenderer(binding.surfaceView) { decoderSurface ->
+			runOnUiThread {
+				viewModel.session.setExternalSurface(decoderSurface)
+			}
+		}
+		renderer.sharpness = sharpeningFactorFor(viewModel.preferences.videoSharpening)
+		renderer.attach()
+		glVideoRenderer = renderer
+	}
+
+	private fun selectSidebarTab(tab: SidebarTab?)
+	{
+		activeSidebarTab = tab
+		val activeTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.primary))
+		val idleTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.stream_text))
+		val idleStroke = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.ps_outline))
+
+		val tabs = listOf(
+			SidebarTab.VIDEO to binding.tabVideoButton,
+			SidebarTab.CONTROLS to binding.tabControlsButton,
+			SidebarTab.AUDIO to binding.tabAudioButton
+		)
+		tabs.forEach { (t, btn) ->
+			val selected = t == tab
+			btn.iconTint = if(selected) activeTint else idleTint
+			btn.setTextColor(if(selected) activeTint else idleTint)
+			btn.strokeColor = if(selected) activeTint else idleStroke
+		}
+
+		binding.subPanelVideo.isVisible = tab == SidebarTab.VIDEO
+		binding.subPanelControls.isVisible = tab == SidebarTab.CONTROLS
+		binding.subPanelAudio.isVisible = tab == SidebarTab.AUDIO
+
+		if(tab != null)
+		{
+			if(!binding.rightSubPanel.isVisible)
+			{
+				binding.rightSubPanel.translationX = 48f
+				binding.rightSubPanel.alpha = 0f
+				binding.rightSubPanel.isVisible = true
+				binding.rightSubPanel.animate()
+					.translationX(0f)
+					.alpha(1f)
+					.setDuration(150L)
+					.setListener(null)
+			}
+		}
+		else if(binding.rightSubPanel.isVisible)
+		{
+			binding.rightSubPanel.animate()
+				.translationX(48f)
+				.alpha(0f)
+				.setDuration(120L)
+				.setListener(object: AnimatorListenerAdapter()
+				{
+					override fun onAnimationEnd(animation: Animator)
+					{
+						binding.rightSubPanel.isGone = true
+					}
+				})
 		}
 	}
 
@@ -342,21 +532,6 @@ class StreamActivity : AppCompatActivity()
 		2 -> 0.70f
 		3 -> 1.00f
 		else -> 0.0f
-	}
-
-	private fun sharpeningLabelRes(level: Int): Int = when(level)
-	{
-		1 -> R.string.stream_sharpening_low
-		2 -> R.string.stream_sharpening_medium
-		3 -> R.string.stream_sharpening_high
-		else -> R.string.stream_sharpening_off
-	}
-
-	private fun updateSharpeningButtonUi(level: Int)
-	{
-		val activeTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.primary))
-		val idleTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.stream_text))
-		binding.sharpeningButton.iconTint = if(level > 0) activeTint else idleTint
 	}
 
 	override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration)
@@ -478,6 +653,8 @@ class StreamActivity : AppCompatActivity()
 		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
 		uiVisibilityHandler.removeCallbacks(statsPollRunnable)
 		micStreamer?.stop()
+		zeroFgRenderer?.detach()
+		zeroFgRenderer = null
 		glVideoRenderer?.detach()
 		glVideoRenderer = null
 		rumbleController?.cancel()
@@ -550,9 +727,19 @@ class StreamActivity : AppCompatActivity()
 
 	private fun showOverlay()
 	{
-		binding.overlay.isVisible = true
+		if(!binding.overlay.isVisible)
+		{
+			binding.overlay.alpha = 0.0f
+			binding.overlay.isVisible = true
+			binding.leftSidebar.translationX = -64f
+			binding.leftSidebar.animate()
+				.translationX(0f)
+				.setDuration(160L)
+				.setListener(null)
+		}
 		binding.overlay.animate()
 			.alpha(1.0f)
+			.setDuration(160L)
 			.setListener(object: AnimatorListenerAdapter()
 			{
 				override fun onAnimationEnd(animation: Animator)
@@ -561,20 +748,28 @@ class StreamActivity : AppCompatActivity()
 				}
 			})
 		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
-		uiVisibilityHandler.postDelayed(hideSystemUIRunnable, HIDE_UI_TIMEOUT_MS)
 	}
 
 	private fun hideOverlay()
 	{
+		selectSidebarTab(null)
+		binding.leftSidebar.animate()
+			.translationX(-64f)
+			.setDuration(130L)
+			.setListener(null)
 		binding.overlay.animate()
 			.alpha(0.0f)
+			.setDuration(130L)
 			.setListener(object: AnimatorListenerAdapter()
 			{
 				override fun onAnimationEnd(animation: Animator)
 				{
 					binding.overlay.isGone = true
+					binding.rightSubPanel.isGone = true
+					binding.leftSidebar.translationX = 0f
 				}
 			})
+		hideSystemUI()
 	}
 
 	override fun onWindowFocusChanged(hasFocus: Boolean)

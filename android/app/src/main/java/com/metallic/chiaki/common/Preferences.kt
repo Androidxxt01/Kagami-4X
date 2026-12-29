@@ -236,4 +236,16 @@ class Preferences(context: Context)
 	var streamDisplayMode: String
 		get() = sharedPreferences.getString("stream_display_mode", "fit") ?: "fit"
 		set(value) { sharedPreferences.edit().putString("stream_display_mode", value).apply() }
+
+	var frameGenerationMode: Int
+		get() = when(val v = sharedPreferences.getInt("stream_frame_gen_mode", 0))
+		{
+			2, 3 -> v
+			else -> 0
+		}
+		set(value)
+		{
+			val sanitized = if(value == 2 || value == 3) value else 0
+			sharedPreferences.edit().putInt("stream_frame_gen_mode", sanitized).apply()
+		}
 }

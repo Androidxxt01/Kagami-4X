@@ -289,5 +289,17 @@
     <string name="tailscale_tutorial_step4_title">4. Toque no seu console para jogar de qualquer lugar</string>
     <string name="tailscale_tutorial_step4_body">Quando conectar, seu PS4/PS5 vai aparecer em \"Dispositivos na Tailnet\" com o IP 100.x.x.x. Basta tocar nele para abrir o jogo direto usando o Perfil de Vídeo Remoto (configurável em Configurações → Transmissão Remota).</string>
     <string name="tailscale_tutorial_open_portal">Abrir painel do Tailscale</string>
+    <string name="action_close">Fechar</string>
+    <string name="stream_sidebar_video">Vídeo</string>
+    <string name="stream_sidebar_controls">Controles</string>
+    <string name="stream_sidebar_audio">Áudio e Mic</string>
+    <string name="stream_sidebar_stats">Estatísticas</string>
+    <string name="stream_frame_gen_title">Frame Generation (ZeroFG)</string>
+    <string name="stream_fg_off">Off</string>
+    <string name="stream_frame_gen_hint">Vulkan 1.3 • 30→60 / 60→120 fps</string>
+    <string name="stream_frame_gen_unavailable">Vulkan 1.3 não suportado nesta GPU</string>
+    <string name="stream_frame_gen_hdr_unavailable">Indisponível no modo HDR10 10-bit</string>
+    <string name="stream_frame_gen_fallback">ZeroFG Vulkan 1.3 indisponível — voltando ao modo padrão</string>
+    <string name="stream_display_mode_title">Proporção e Tela</string>
 </resources>
 

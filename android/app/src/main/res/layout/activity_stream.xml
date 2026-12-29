@@ -62,118 +62,150 @@
         tools:visibility="visible"
         tools:text="1920x1080 • H265 • 60 fps • 14.2 Mbps • 0 lost"/>
 
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <!-- Emulator-style dual sidebar overlay -->
+    <FrameLayout
         android:id="@+id/overlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:fitsSystemWindows="true">
+        android:background="#66000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone"
+        tools:visibility="visible">
 
-        <HorizontalScrollView
-            android:layout_width="wrap_content"
+        <!-- Left primary sidebar -->
+        <ScrollView
+            android:id="@+id/leftSidebar"
+            android:layout_width="184dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
+            android:layout_gravity="start|center_vertical"
+            android:layout_marginStart="14dp"
+            android:layout_marginTop="14dp"
             android:layout_marginBottom="14dp"
-            android:scrollbars="none"
-            android:background="@drawable/bg_stream_overlay_pill"
+            android:background="@drawable/bg_stream_sidebar"
             android:clickable="true"
-            android:focusable="false"
-            app:layout_constrainedWidth="true"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent">
+            android:focusable="true"
+            android:scrollbars="none">
 
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingStart="16dp"
-                android:paddingEnd="12dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp">
+                android:orientation="vertical"
+                android:padding="12dp">
 
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/onScreenControlsSwitch"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/stream_on_screen_controls"
-                    android:textSize="13sp"
-                    android:textColor="@color/stream_text"
-                    app:switchPadding="8dp" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingBottom="8dp">
 
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/touchpadOnlySwitch"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp"
-                    android:text="@string/stream_touchpad_only"
-                    android:textSize="13sp"
-                    android:textColor="@color/stream_text"
-                    app:switchPadding="8dp" />
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/app_name"
+                        android:textColor="@color/stream_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/closeSidebarButton"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:padding="0dp"
+                        android:contentDescription="@string/action_close"
+                        app:icon="@drawable/ic_close"
+                        app:iconGravity="textStart"
+                        app:iconPadding="0dp"
+                        app:iconSize="16dp"
+                        app:iconTint="@color/stream_text" />
+                </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/controlLayoutButton"
+                    android:id="@+id/tabVideoButton"
                     style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="14dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:text="@string/stream_control_layout"
+                    android:gravity="start|center_vertical"
+                    android:text="@string/stream_sidebar_video"
                     android:textSize="13sp"
                     android:textColor="@color/stream_text"
                     app:cornerRadius="12dp"
-                    app:strokeColor="@color/ps_outline"
-                    app:strokeWidth="1dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/audioMuteButton"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="44dp"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="10dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:contentDescription="@string/stream_audio_mute_content_description"
-                    app:cornerRadius="12dp"
-                    app:icon="@drawable/ic_volume"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp"
+                    app:icon="@drawable/ic_resolution"
+                    app:iconPadding="10dp"
+                    app:iconSize="18dp"
                     app:iconTint="@color/stream_text"
                     app:strokeColor="@color/ps_outline"
                     app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/tabControlsButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="6dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:gravity="start|center_vertical"
+                    android:text="@string/stream_sidebar_controls"
+                    android:textSize="13sp"
+                    android:textColor="@color/stream_text"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_gamepad"
+                    app:iconPadding="10dp"
+                    app:iconSize="18dp"
+                    app:iconTint="@color/stream_text"
+                    app:strokeColor="@color/ps_outline"
+                    app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/tabAudioButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="6dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:gravity="start|center_vertical"
+                    android:text="@string/stream_sidebar_audio"
+                    android:textSize="13sp"
+                    android:textColor="@color/stream_text"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_volume"
+                    app:iconPadding="10dp"
+                    app:iconSize="18dp"
+                    app:iconTint="@color/stream_text"
+                    app:strokeColor="@color/ps_outline"
+                    app:strokeWidth="1dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="#26FFFFFF" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/statsToggleButton"
                     style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="44dp"
+                    android:layout_width="match_parent"
                     android:layout_height="40dp"
-                    android:layout_marginStart="8dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:contentDescription="@string/stream_stats_overlay_content_description"
+                    android:gravity="start|center_vertical"
+                    android:text="@string/stream_sidebar_stats"
+                    android:textSize="12sp"
+                    android:textColor="@color/stream_text"
                     app:cornerRadius="12dp"
                     app:icon="@drawable/ic_stats"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp"
-                    app:iconTint="@color/stream_text"
-                    app:strokeColor="@color/ps_outline"
-                    app:strokeWidth="1dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/micToggleButton"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="44dp"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="8dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:contentDescription="@string/stream_mic_toggle_content_description"
-                    app:cornerRadius="12dp"
-                    app:icon="@drawable/ic_mic_off"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp"
+                    app:iconPadding="10dp"
+                    app:iconSize="18dp"
                     app:iconTint="@color/stream_text"
                     app:strokeColor="@color/ps_outline"
                     app:strokeWidth="1dp" />
@@ -181,102 +213,420 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/pipButton"
                     style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="44dp"
+                    android:layout_width="match_parent"
                     android:layout_height="40dp"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginTop="6dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:contentDescription="@string/stream_pip_content_description"
+                    android:gravity="start|center_vertical"
+                    android:text="@string/stream_pip_content_description"
+                    android:textSize="12sp"
+                    android:textColor="@color/stream_text"
                     app:cornerRadius="12dp"
                     app:icon="@drawable/ic_pip"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp"
+                    app:iconPadding="10dp"
+                    app:iconSize="18dp"
                     app:iconTint="@color/stream_text"
                     app:strokeColor="@color/ps_outline"
                     app:strokeWidth="1dp" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/sharpeningButton"
+                    android:id="@+id/disconnectButton"
                     style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="44dp"
+                    android:layout_width="match_parent"
                     android:layout_height="40dp"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginTop="6dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:contentDescription="@string/stream_sharpening_content_description"
+                    android:gravity="start|center_vertical"
+                    android:text="@string/action_quit_session"
+                    android:textSize="12sp"
+                    android:textColor="#FF7B7B"
                     app:cornerRadius="12dp"
-                    app:icon="@drawable/ic_sharpen"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp"
-                    app:iconTint="@color/stream_text"
-                    app:strokeColor="@color/ps_outline"
+                    app:icon="@drawable/ic_close"
+                    app:iconPadding="10dp"
+                    app:iconSize="18dp"
+                    app:iconTint="#FF7B7B"
+                    app:strokeColor="#55FF5252"
                     app:strokeWidth="1dp" />
-
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/displayModeToggle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="12dp"
-                    app:singleSelection="true"
-                    app:selectionRequired="true"
-                    app:checkedButton="@id/display_mode_normal_button">
-
-                    <com.google.android.material.button.MaterialButton
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:id="@+id/display_mode_normal_button"
-                        android:layout_width="44dp"
-                        android:layout_height="match_parent"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        app:icon="@drawable/ic_display_normal"
-                        app:iconGravity="textStart"
-                        app:iconPadding="0dp"
-                        app:iconTint="@color/stream_material_button_icon_tint"
-                        app:strokeColor="@color/ps_outline"/>
-                    <com.google.android.material.button.MaterialButton
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:id="@+id/display_mode_zoom_button"
-                        android:layout_width="44dp"
-                        android:layout_height="match_parent"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        app:icon="@drawable/ic_display_zoom"
-                        app:iconGravity="textStart"
-                        app:iconPadding="0dp"
-                        app:iconTint="@color/stream_material_button_icon_tint"
-                        app:strokeColor="@color/ps_outline"/>
-                    <com.google.android.material.button.MaterialButton
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:id="@+id/display_mode_stretch_button"
-                        android:layout_width="44dp"
-                        android:layout_height="match_parent"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        app:icon="@drawable/ic_display_stretch"
-                        app:iconGravity="textStart"
-                        app:iconPadding="0dp"
-                        app:iconTint="@color/stream_material_button_icon_tint"
-                        app:strokeColor="@color/ps_outline"/>
-                    <com.google.android.material.button.MaterialButton
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:id="@+id/display_mode_top_button"
-                        android:layout_width="44dp"
-                        android:layout_height="match_parent"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        app:icon="@drawable/ic_display_top"
-                        app:iconGravity="textStart"
-                        app:iconPadding="0dp"
-                        app:iconTint="@color/stream_material_button_icon_tint"
-                        app:strokeColor="@color/ps_outline"/>
-
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-
             </LinearLayout>
+        </ScrollView>
 
-        </HorizontalScrollView>
+        <!-- Opposite-side (right) contextual settings sub-panel -->
+        <ScrollView
+            android:id="@+id/rightSubPanel"
+            android:layout_width="244dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="14dp"
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_stream_sidebar"
+            android:clickable="true"
+            android:focusable="true"
+            android:scrollbars="none"
+            android:visibility="gone"
+            tools:visibility="visible">
 
-    </androidx.constraintlayout.widget.ConstraintLayout>
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:padding="14dp">
+
+                <!-- Sub-panel: Video & Display -->
+                <LinearLayout
+                    android:id="@+id/subPanelVideo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/stream_sidebar_video"
+                        android:textColor="@color/primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/stream_frame_gen_title"
+                        android:textColor="@color/stream_text"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/frameGenToggle"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="6dp"
+                        app:singleSelection="true"
+                        app:selectionRequired="true"
+                        app:checkedButton="@id/fg_off_button">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/fg_off_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            android:text="@string/stream_fg_off"
+                            android:textSize="11sp"
+                            android:textColor="@color/stream_text"
+                            app:strokeColor="@color/ps_outline" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/fg_2x_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            android:text="2x"
+                            android:textSize="11sp"
+                            android:textColor="@color/stream_text"
+                            app:strokeColor="@color/ps_outline" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/fg_3x_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            android:text="3x"
+                            android:textSize="11sp"
+                            android:textColor="@color/stream_text"
+                            app:strokeColor="@color/ps_outline" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <TextView
+                        android:id="@+id/frameGenStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/stream_frame_gen_hint"
+                        android:textColor="#99FFFFFF"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        android:id="@+id/sharpeningSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/stream_sharpening_content_description"
+                        android:textColor="@color/stream_text"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/sharpeningToggle"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="6dp"
+                        app:singleSelection="true"
+                        app:selectionRequired="true"
+                        app:checkedButton="@id/sharpen_off_button">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/sharpen_off_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            android:text="@string/stream_fg_off"
+                            android:textSize="10sp"
+                            android:textColor="@color/stream_text"
+                            app:strokeColor="@color/ps_outline" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/sharpen_low_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            android:text="1"
+                            android:textSize="11sp"
+                            android:textColor="@color/stream_text"
+                            app:strokeColor="@color/ps_outline" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/sharpen_med_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            android:text="2"
+                            android:textSize="11sp"
+                            android:textColor="@color/stream_text"
+                            app:strokeColor="@color/ps_outline" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/sharpen_high_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            android:text="3"
+                            android:textSize="11sp"
+                            android:textColor="@color/stream_text"
+                            app:strokeColor="@color/ps_outline" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/stream_display_mode_title"
+                        android:textColor="@color/stream_text"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/displayModeToggle"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="6dp"
+                        app:singleSelection="true"
+                        app:selectionRequired="true"
+                        app:checkedButton="@id/display_mode_normal_button">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/display_mode_normal_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            app:icon="@drawable/ic_display_normal"
+                            app:iconGravity="textStart"
+                            app:iconPadding="0dp"
+                            app:iconTint="@color/stream_material_button_icon_tint"
+                            app:strokeColor="@color/ps_outline" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/display_mode_zoom_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            app:icon="@drawable/ic_display_zoom"
+                            app:iconGravity="textStart"
+                            app:iconPadding="0dp"
+                            app:iconTint="@color/stream_material_button_icon_tint"
+                            app:strokeColor="@color/ps_outline" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/display_mode_stretch_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            app:icon="@drawable/ic_display_stretch"
+                            app:iconGravity="textStart"
+                            app:iconPadding="0dp"
+                            app:iconTint="@color/stream_material_button_icon_tint"
+                            app:strokeColor="@color/ps_outline" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/display_mode_top_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:padding="0dp"
+                            app:icon="@drawable/ic_display_top"
+                            app:iconGravity="textStart"
+                            app:iconPadding="0dp"
+                            app:iconTint="@color/stream_material_button_icon_tint"
+                            app:strokeColor="@color/ps_outline" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+                </LinearLayout>
+
+                <!-- Sub-panel: Controls -->
+                <LinearLayout
+                    android:id="@+id/subPanelControls"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/stream_sidebar_controls"
+                        android:textColor="@color/primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/onScreenControlsSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/stream_on_screen_controls"
+                        android:textSize="13sp"
+                        android:textColor="@color/stream_text" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/touchpadOnlySwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/stream_touchpad_only"
+                        android:textSize="13sp"
+                        android:textColor="@color/stream_text" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/controlLayoutButton"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="12dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="@string/stream_control_layout"
+                        android:textSize="13sp"
+                        android:textColor="@color/stream_text"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="@color/ps_outline"
+                        app:strokeWidth="1dp" />
+                </LinearLayout>
+
+                <!-- Sub-panel: Audio & Microphone -->
+                <LinearLayout
+                    android:id="@+id/subPanelAudio"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/stream_sidebar_audio"
+                        android:textColor="@color/primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/audioMuteButton"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="12dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:gravity="start|center_vertical"
+                        android:text="@string/stream_audio_mute_content_description"
+                        android:textSize="13sp"
+                        android:textColor="@color/stream_text"
+                        app:cornerRadius="12dp"
+                        app:icon="@drawable/ic_volume"
+                        app:iconPadding="10dp"
+                        app:iconSize="18dp"
+                        app:iconTint="@color/stream_text"
+                        app:strokeColor="@color/ps_outline"
+                        app:strokeWidth="1dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/micToggleButton"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="8dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:gravity="start|center_vertical"
+                        android:text="@string/stream_mic_toggle_content_description"
+                        android:textSize="13sp"
+                        android:textColor="@color/stream_text"
+                        app:cornerRadius="12dp"
+                        app:icon="@drawable/ic_mic_off"
+                        app:iconPadding="10dp"
+                        app:iconSize="18dp"
+                        app:iconTint="@color/stream_text"
+                        app:strokeColor="@color/ps_outline"
+                        app:strokeWidth="1dp" />
+                </LinearLayout>
+
+            </FrameLayout>
+        </ScrollView>
+
+    </FrameLayout>
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/overlayMenuButton"
