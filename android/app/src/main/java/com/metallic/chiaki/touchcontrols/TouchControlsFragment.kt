@@ -180,6 +180,9 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 	private var profileChipButton: TextView? = null
 	private var gridChipButton: TextView? = null
 	private var globalOpacitySeekBar: SeekBar? = null
+	private val macroViews = mutableMapOf<String, MacroButtonView>()
+	private val activeMacroStates = mutableMapOf<String, Boolean>()
+	private val macroControllerStateFlow = MutableStateFlow(ControllerState())
 
 	private val controlViews: Map<String, View>
 		get() = mapOf(
@@ -223,7 +226,9 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		FragmentControlsBinding.inflate(inflater, container, false).let {
 			_binding = it
 			_controllerStateSource.value =
-				combine(_ownControllerStateFlow, binding.touchpadView.controllerState) { a, b -> a or b }
+				combine(_ownControllerStateFlow, binding.touchpadView.controllerState, macroControllerStateFlow) { a, b, c ->
+					a or b or c
+				}
 			it.root
 		}
 
@@ -398,15 +403,115 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 			control.layoutParams = lp
 		}
 
+		syncMacroViews(canvas, profile, padL, padT, usableW, usableH, density, screenScale)
+
 		gridOverlay?.apply {
 			canvasPaddingLeft = padL
 			canvasPaddingTop = padT
 			canvasPaddingRight = padR
 			canvasPaddingBottom = padB
 			showGrid = editing && activeProfile.snapToGrid
-			selectedView = selectedControlId?.let { views[it] }
+			selectedView = selectedControlId?.let { views[it] ?: macroViews[it] }
 			invalidate()
 		}
+	}
+
+	private fun syncMacroViews(
+		canvas: FrameLayout,
+		profile: ControlLayoutProfile,
+		padL: Int,
+		padT: Int,
+		usableW: Int,
+		usableH: Int,
+		density: Float,
+		screenScale: Float
+	)
+	{
+		val desiredIds = profile.macros.map { it.id }.toSet()
+		val toRemove = macroViews.keys.filter { it !in desiredIds }
+		for(id in toRemove)
+		{
+			macroViews.remove(id)?.let {
+				it.resetState()
+				canvas.removeView(it)
+			}
+			activeMacroStates.remove(id)
+		}
+
+		for(macro in profile.macros)
+		{
+			macro.sanitize()
+			val view = macroViews.getOrPut(macro.id) {
+				MacroButtonView(requireContext()).also { v ->
+					v.stateChangedCallback = { pressed ->
+						activeMacroStates[macro.id] = pressed
+						recomputeMacroState()
+					}
+					canvas.addView(v)
+				}
+			}
+			view.macroLabel = macro.label
+			view.macroMode = macro.mode
+			view.alpha = (profile.opacity / 100f) * (macro.opacity / 100f)
+			view.visibility = View.VISIBLE
+
+			val wPx = (78f * density * screenScale * macro.scale).roundToInt().coerceIn(dp(36), usableW)
+			val hPx = (44f * density * screenScale * macro.scale).roundToInt().coerceIn(dp(28), usableH)
+			val rawLeft = (padL + macro.cx * usableW - wPx * 0.5f).roundToInt()
+			val rawTop = (padT + macro.cy * usableH - hPx * 0.5f).roundToInt()
+			val clampedLeft = rawLeft.coerceIn(padL, (padL + usableW - wPx).coerceAtLeast(padL))
+			val clampedTop = rawTop.coerceIn(padT, (padT + usableH - hPx).coerceAtLeast(padT))
+
+			val lp = (view.layoutParams as? FrameLayout.LayoutParams) ?: FrameLayout.LayoutParams(wPx, hPx)
+			lp.width = wPx
+			lp.height = hPx
+			lp.gravity = Gravity.TOP or Gravity.START
+			lp.leftMargin = clampedLeft - padL
+			lp.topMargin = clampedTop - padT
+			view.translationX = 0f
+			view.translationY = 0f
+			view.layoutParams = lp
+
+			if(editing)
+				attachMacroDragListener(macro.id, view)
+			else
+				view.setOnTouchListener(null)
+		}
+		recomputeMacroState()
+	}
+
+	private fun recomputeMacroState()
+	{
+		val state = ControllerState()
+		for(macro in activeProfile.macros)
+		{
+			if(activeMacroStates[macro.id] != true) continue
+			for(btn in macro.buttons)
+			{
+				when(btn)
+				{
+					"cross" -> state.buttons = state.buttons or ControllerState.BUTTON_CROSS
+					"circle" -> state.buttons = state.buttons or ControllerState.BUTTON_MOON
+					"square" -> state.buttons = state.buttons or ControllerState.BUTTON_BOX
+					"triangle" -> state.buttons = state.buttons or ControllerState.BUTTON_PYRAMID
+					"l1" -> state.buttons = state.buttons or ControllerState.BUTTON_L1
+					"r1" -> state.buttons = state.buttons or ControllerState.BUTTON_R1
+					"l2" -> state.l2State = 255U
+					"r2" -> state.r2State = 255U
+					"l3" -> state.buttons = state.buttons or ControllerState.BUTTON_L3
+					"r3" -> state.buttons = state.buttons or ControllerState.BUTTON_R3
+					"options" -> state.buttons = state.buttons or ControllerState.BUTTON_OPTIONS
+					"share" -> state.buttons = state.buttons or ControllerState.BUTTON_SHARE
+					"ps" -> state.buttons = state.buttons or ControllerState.BUTTON_PS
+					"touchpad" -> state.buttons = state.buttons or ControllerState.BUTTON_TOUCHPAD
+					"dpad_up" -> state.buttons = state.buttons or ControllerState.BUTTON_DPAD_UP
+					"dpad_down" -> state.buttons = state.buttons or ControllerState.BUTTON_DPAD_DOWN
+					"dpad_left" -> state.buttons = state.buttons or ControllerState.BUTTON_DPAD_LEFT
+					"dpad_right" -> state.buttons = state.buttons or ControllerState.BUTTON_DPAD_RIGHT
+				}
+			}
+		}
+		macroControllerStateFlow.value = state
 	}
 
 	/** Opens the layout manager/editor from the stream overlay. */
@@ -429,6 +534,7 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 
 		editing = true
 		selectedControlId = null
+		macroViews.values.forEach { it.resetState() }
 
 		installEditorChrome()
 		installDragListeners()
@@ -443,11 +549,53 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		editing = false
 		selectedControlId = null
 		controlViews.values.forEach { it.setOnTouchListener(null) }
+		macroViews.values.forEach { it.setOnTouchListener(null) }
 		removeEditorChrome()
 		applyLayoutToViews()
 		if(activity is com.metallic.chiaki.settings.TouchControlsEditorActivity)
 		{
 			activity?.finish()
+		}
+	}
+
+	private fun attachMacroDragListener(macroId: String, control: MacroButtonView)
+	{
+		control.setOnTouchListener { target, event ->
+			if(!editing) return@setOnTouchListener false
+			val canvas = binding.controlsCanvas
+			val usableW = (canvas.width - canvas.paddingLeft - canvas.paddingRight).coerceAtLeast(1).toFloat()
+			val usableH = (canvas.height - canvas.paddingTop - canvas.paddingBottom).coerceAtLeast(1).toFloat()
+			val macro = activeProfile.macros.firstOrNull { it.id == macroId } ?: return@setOnTouchListener true
+			when(event.actionMasked)
+			{
+				MotionEvent.ACTION_DOWN ->
+				{
+					selectControl(macroId)
+					target.setTag(R.id.virtual_control_edit_touch, floatArrayOf(event.rawX, event.rawY, macro.cx, macro.cy))
+					true
+				}
+				MotionEvent.ACTION_MOVE ->
+				{
+					val data = target.getTag(R.id.virtual_control_edit_touch) as? FloatArray ?: return@setOnTouchListener true
+					var newCx = (data[2] + (event.rawX - data[0]) / usableW).coerceIn(0.04f, 0.96f)
+					var newCy = (data[3] + (event.rawY - data[1]) / usableH).coerceIn(0.04f, 0.96f)
+					if(activeProfile.snapToGrid)
+					{
+						newCx = (newCx / GRID_STEP).roundToInt() * GRID_STEP
+						newCy = (newCy / GRID_STEP).roundToInt() * GRID_STEP
+					}
+					macro.cx = newCx.coerceIn(0.04f, 0.96f)
+					macro.cy = newCy.coerceIn(0.04f, 0.96f)
+					applyLayoutToViews()
+					true
+				}
+				MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+				{
+					persistProfiles()
+					true
+				}
+				else -> true
+			}
 		}
 	}
 
@@ -561,6 +709,11 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		}
 		barContent.addView(visibilityBtn, pillLayoutParams())
 
+		val addMacroBtn = makePillButton(getString(R.string.touch_editor_add_macro)) {
+			openCreateMacroDialog()
+		}
+		barContent.addView(addMacroBtn, pillLayoutParams())
+
 		val opacityLabel = TextView(requireContext()).apply {
 			text = getString(R.string.touch_editor_opacity_short)
 			setTextColor(0xCCDFE9F7.toInt())
@@ -628,7 +781,7 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 	private fun selectControl(id: String?)
 	{
 		selectedControlId = id
-		gridOverlay?.selectedView = id?.let { controlViews[it] }
+		gridOverlay?.selectedView = id?.let { controlViews[it] ?: macroViews[it] }
 		rebuildSelectedBar()
 	}
 
@@ -641,8 +794,12 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		val id = selectedControlId ?: return
 		if(!editing)
 			return
-		val spec = ControlCatalog.byId[id] ?: return
-		val item = activeProfile.items[id] ?: return
+
+		val macro = activeProfile.macros.firstOrNull { it.id == id }
+		val spec = ControlCatalog.byId[id]
+		val item = activeProfile.items[id]
+		if(macro == null && (spec == null || item == null))
+			return
 
 		val bar = LinearLayout(requireContext()).apply {
 			orientation = LinearLayout.HORIZONTAL
@@ -651,7 +808,7 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		}
 
 		val title = TextView(requireContext()).apply {
-			text = spec.displayName
+			text = macro?.label ?: spec!!.displayName
 			setTextColor(0xFF66B8FF.toInt())
 			textSize = 13f
 			setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -667,14 +824,16 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		bar.addView(sizeLabel)
 
 		val scaleRange = CONTROL_MAX_SCALE - CONTROL_MIN_SCALE
+		val currentScale = macro?.scale ?: item!!.scale
 		val sizeSeek = SeekBar(requireContext()).apply {
 			max = 100
-			progress = (((item.scale - CONTROL_MIN_SCALE) / scaleRange) * 100f).roundToInt().coerceIn(0, 100)
+			progress = (((currentScale - CONTROL_MIN_SCALE) / scaleRange) * 100f).roundToInt().coerceIn(0, 100)
 			setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
 				override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean)
 				{
 					if(!fromUser) return
-					item.scale = CONTROL_MIN_SCALE + scaleRange * (value / 100f)
+					val s = CONTROL_MIN_SCALE + scaleRange * (value / 100f)
+					if(macro != null) macro.scale = s else item!!.scale = s
 					applyLayoutToViews()
 				}
 				override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -690,14 +849,16 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		}
 		bar.addView(opacityLabel)
 
+		val currentOpacity = macro?.opacity ?: item!!.opacity
 		val opacitySeek = SeekBar(requireContext()).apply {
 			max = 90
-			progress = (item.opacity - 10).coerceIn(0, 90)
+			progress = (currentOpacity - 10).coerceIn(0, 90)
 			setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
 				override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean)
 				{
 					if(!fromUser) return
-					item.opacity = (value + 10).coerceIn(10, 100)
+					val o = (value + 10).coerceIn(10, 100)
+					if(macro != null) macro.opacity = o else item!!.opacity = o
 					applyLayoutToViews()
 				}
 				override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -706,21 +867,34 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		}
 		bar.addView(opacitySeek, LinearLayout.LayoutParams(dp(96), dp(36)))
 
-		val hideBtn = makePillButton(getString(R.string.touch_editor_hide_button)) {
-			item.visible = false
-			persistProfiles()
-			selectControl(null)
-			applyLayoutToViews()
+		if(macro != null)
+		{
+			val deleteBtn = makePillButton(getString(R.string.touch_editor_delete_macro)) {
+				activeProfile.macros.removeAll { it.id == macro.id }
+				persistProfiles()
+				selectControl(null)
+				applyLayoutToViews()
+			}
+			bar.addView(deleteBtn, pillLayoutParams())
 		}
-		bar.addView(hideBtn, pillLayoutParams())
+		else
+		{
+			val hideBtn = makePillButton(getString(R.string.touch_editor_hide_button)) {
+				item!!.visible = false
+				persistProfiles()
+				selectControl(null)
+				applyLayoutToViews()
+			}
+			bar.addView(hideBtn, pillLayoutParams())
 
-		val resetBtn = makePillButton(getString(R.string.touch_editor_reset_button)) {
-			activeProfile.items[id] = ControlLayoutItem(spec.defaultCx, spec.defaultCy, 1.0f, 100, true)
-			persistProfiles()
-			applyLayoutToViews()
-			rebuildSelectedBar()
+			val resetBtn = makePillButton(getString(R.string.touch_editor_reset_button)) {
+				activeProfile.items[id] = ControlLayoutItem(spec!!.defaultCx, spec.defaultCy, 1.0f, 100, true)
+				persistProfiles()
+				applyLayoutToViews()
+				rebuildSelectedBar()
+			}
+			bar.addView(resetBtn, pillLayoutParams())
 		}
-		bar.addView(resetBtn, pillLayoutParams())
 
 		val scroll = HorizontalScrollView(requireContext()).apply {
 			isHorizontalScrollBarEnabled = false
@@ -738,6 +912,93 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		}
 		root.addView(scroll, bottomLp)
 		bottomSelectedBar = scroll
+	}
+
+	private fun openCreateMacroDialog()
+	{
+		val buttonChoices = listOf(
+			"cross" to "✕ Xis",
+			"circle" to "○ Bola",
+			"square" to "□ Quadrado",
+			"triangle" to "△ Triângulo",
+			"l1" to "L1",
+			"r1" to "R1",
+			"l2" to "L2",
+			"r2" to "R2",
+			"l3" to "L3",
+			"r3" to "R3",
+			"dpad_up" to "D-Pad ↑",
+			"dpad_down" to "D-Pad ↓",
+			"dpad_left" to "D-Pad ←",
+			"dpad_right" to "D-Pad →",
+			"options" to "OPT",
+			"share" to "SHARE",
+			"touchpad" to "Touchpad",
+			"ps" to "PS"
+		)
+		val checked = BooleanArray(buttonChoices.size)
+
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle(R.string.touch_editor_macro_pick_buttons)
+			.setMultiChoiceItems(buttonChoices.map { it.second }.toTypedArray(), checked) { _, which, isChecked ->
+				checked[which] = isChecked
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.setPositiveButton(android.R.string.ok) { _, _ ->
+				val selectedButtons = buttonChoices.indices.filter { checked[it] }.map { buttonChoices[it].first }
+				if(selectedButtons.isEmpty())
+					return@setPositiveButton
+				openMacroModeAndNameDialog(selectedButtons)
+			}
+			.show()
+	}
+
+	private fun openMacroModeAndNameDialog(selectedButtons: List<String>)
+	{
+		val modes = arrayOf(
+			getString(R.string.touch_editor_macro_mode_hold),
+			getString(R.string.touch_editor_macro_mode_toggle),
+			getString(R.string.touch_editor_macro_mode_turbo)
+		)
+		var selectedMode = 0
+		val defaultLabel = selectedButtons.joinToString("+") { it.uppercase() }.take(10)
+		val input = EditText(requireContext()).apply {
+			setText(defaultLabel)
+			hint = getString(R.string.touch_editor_macro_name_hint)
+		}
+		val container = FrameLayout(requireContext()).apply {
+			setPadding(dp(20), dp(12), dp(20), 0)
+			addView(input)
+		}
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle(R.string.touch_editor_macro_config_title)
+			.setSingleChoiceItems(modes, 0) { _, which -> selectedMode = which }
+			.setView(container)
+			.setNegativeButton(android.R.string.cancel, null)
+			.setPositiveButton(R.string.touch_editor_create) { _, _ ->
+				val mode = when(selectedMode)
+				{
+					1 -> MacroMode.TOGGLE
+					2 -> MacroMode.TURBO
+					else -> MacroMode.HOLD
+				}
+				val label = input.text.toString().trim().ifBlank { defaultLabel }.take(12)
+				val newMacro = MacroButtonItem(
+					id = "macro_${System.currentTimeMillis()}",
+					label = label,
+					buttons = selectedButtons,
+					mode = mode,
+					cx = 0.50f,
+					cy = 0.48f,
+					scale = 1.0f,
+					opacity = 100
+				)
+				activeProfile.macros.add(newMacro)
+				persistProfiles()
+				applyLayoutToViews()
+				selectControl(newMacro.id)
+			}
+			.show()
 	}
 
 	private fun openVisibilityDialog()

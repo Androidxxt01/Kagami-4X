@@ -158,6 +158,17 @@
     <string name="touch_editor_import_failed">Could not import layout: %1$s</string>
     <string name="touch_editor_export_success">Layout \"%1$s\" exported!</string>
     <string name="touch_editor_export_failed">Could not export layout: %1$s</string>
+    <string name="touch_editor_add_macro">+ Macro</string>
+    <string name="touch_editor_delete_macro">Delete</string>
+    <string name="touch_editor_macro_pick_buttons">Choose buttons for this macro</string>
+    <string name="touch_editor_macro_config_title">Macro mode &amp; label</string>
+    <string name="touch_editor_macro_mode_hold">Combo (Hold)</string>
+    <string name="touch_editor_macro_mode_toggle">Auto-Hold (Toggle On/Off)</string>
+    <string name="touch_editor_macro_mode_turbo">Turbo (Rapid-Fire)</string>
+    <string name="touch_editor_macro_name_hint">Button label (e.g. L1+R1, RUN)</string>
+    <string name="stream_mic_toggle_content_description">Toggle microphone voice chat</string>
+    <string name="stream_mic_permission_denied">Microphone permission is required for voice chat.</string>
+    <string name="stream_pip_content_description">Picture-in-Picture mode</string>
     <string name="preferences_logs_title">Session Logs</string>
     <string name="preferences_logs_summary">Collected log files from previous sessions for debugging</string>
     <string name="preferences_export_settings_title">Export Settings</string>

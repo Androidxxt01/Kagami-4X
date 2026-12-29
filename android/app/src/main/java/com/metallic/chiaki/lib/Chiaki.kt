@@ -117,6 +117,9 @@ private class ChiakiNative
 		@JvmStatic external fun sessionSetAudioVolume(ptr: Long, volume: Float)
 		@JvmStatic external fun sessionSetAudioMuted(ptr: Long, muted: Boolean)
 		@JvmStatic external fun sessionReconnectAudio(ptr: Long)
+		@JvmStatic external fun sessionConnectMicrophone(ptr: Long): Int
+		@JvmStatic external fun sessionToggleMicrophone(ptr: Long, muted: Boolean): Int
+		@JvmStatic external fun sessionSendMicOpusPacket(ptr: Long, opusData: ByteArray)
 		@JvmStatic external fun discoveryServiceCreate(result: CreateResult, options: DiscoveryServiceOptions, javaService: DiscoveryService)
 		@JvmStatic external fun discoveryServiceFree(ptr: Long)
 		@JvmStatic external fun discoveryServiceWakeup(ptr: Long, host: String, userCredential: Long, ps5: Boolean)
@@ -505,6 +508,30 @@ class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean, l
 		if(ptr == 0L)
 			return
 		ChiakiNative.sessionReconnectAudio(ptr)
+	}
+
+	fun connectMicrophone(): ErrorCode
+	{
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return ErrorCode(1)
+		return ErrorCode(ChiakiNative.sessionConnectMicrophone(ptr))
+	}
+
+	fun toggleMicrophone(muted: Boolean): ErrorCode
+	{
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return ErrorCode(1)
+		return ErrorCode(ChiakiNative.sessionToggleMicrophone(ptr, muted))
+	}
+
+	fun sendMicOpusPacket(opusData: ByteArray)
+	{
+		val ptr = nativePtr
+		if(ptr == 0L)
+			return
+		ChiakiNative.sessionSendMicOpusPacket(ptr, opusData)
 	}
 }
 

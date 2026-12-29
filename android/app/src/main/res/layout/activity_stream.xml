@@ -161,6 +161,40 @@
                     app:strokeColor="@color/ps_outline"
                     app:strokeWidth="1dp" />
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/micToggleButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="44dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:contentDescription="@string/stream_mic_toggle_content_description"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_mic_off"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconTint="@color/stream_text"
+                    app:strokeColor="@color/ps_outline"
+                    app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/pipButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="44dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:contentDescription="@string/stream_pip_content_description"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_pip"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconTint="@color/stream_text"
+                    app:strokeColor="@color/ps_outline"
+                    app:strokeWidth="1dp" />
+
                 <com.google.android.material.button.MaterialButtonToggleGroup
                     android:id="@+id/displayModeToggle"
                     android:layout_width="wrap_content"

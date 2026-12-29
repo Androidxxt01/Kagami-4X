@@ -59,6 +59,8 @@ class StreamSession(
 		}
 	}
 
+	val activeSession: Session? get() = session
+
 	fun shutdown()
 	{
 		connectGeneration.incrementAndGet()

@@ -10,8 +10,8 @@
     app:cardBackgroundColor="@color/ps_surface"
     app:cardCornerRadius="20dp"
     app:cardElevation="0dp"
-    app:strokeColor="@color/ps_outline"
-    app:strokeWidth="1dp"
+    app:strokeColor="@color/selector_card_stroke"
+    app:strokeWidth="2dp"
     app:rippleColor="@color/primary_container"
     android:clickable="true"
     android:focusable="true">

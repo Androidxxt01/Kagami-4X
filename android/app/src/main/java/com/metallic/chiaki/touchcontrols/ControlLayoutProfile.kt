@@ -119,11 +119,50 @@ data class ControlLayoutItem(
 	}
 }
 
+enum class MacroMode
+{
+	HOLD,
+	TOGGLE,
+	TURBO;
+
+	companion object
+	{
+		fun fromName(raw: String?): MacroMode =
+			values().firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: HOLD
+	}
+}
+
+data class MacroButtonItem(
+	val id: String,
+	var label: String,
+	var buttons: List<String>,
+	var mode: MacroMode = MacroMode.HOLD,
+	var cx: Float = 0.50f,
+	var cy: Float = 0.45f,
+	var scale: Float = 1.0f,
+	var opacity: Int = 100
+)
+{
+	fun sanitize(): MacroButtonItem
+	{
+		if(!cx.isFinite()) cx = 0.5f
+		if(!cy.isFinite()) cy = 0.45f
+		if(!scale.isFinite()) scale = 1.0f
+		cx = cx.coerceIn(0.04f, 0.96f)
+		cy = cy.coerceIn(0.04f, 0.96f)
+		scale = scale.coerceIn(CONTROL_MIN_SCALE, CONTROL_MAX_SCALE)
+		opacity = opacity.coerceIn(10, 100)
+		label = label.trim().ifBlank { "MACRO" }.take(12)
+		return this
+	}
+}
+
 data class ControlLayoutProfile(
 	var name: String,
 	var opacity: Int = 80,
 	var snapToGrid: Boolean = true,
-	val items: MutableMap<String, ControlLayoutItem> = ControlCatalog.defaultItems()
+	val items: MutableMap<String, ControlLayoutItem> = ControlCatalog.defaultItems(),
+	val macros: MutableList<MacroButtonItem> = mutableListOf()
 )
 {
 	fun ensureComplete(): ControlLayoutProfile
@@ -141,6 +180,7 @@ data class ControlLayoutProfile(
 				existing.sanitize()
 			}
 		}
+		macros.forEach { it.sanitize() }
 		return this
 	}
 
@@ -149,7 +189,8 @@ data class ControlLayoutProfile(
 			name = newName,
 			opacity = opacity,
 			snapToGrid = snapToGrid,
-			items = items.mapValues { it.value.copy() }.toMutableMap()
+			items = items.mapValues { it.value.copy() }.toMutableMap(),
+			macros = macros.map { it.copy(buttons = it.buttons.toList()) }.toMutableList()
 		)
 }
 
@@ -216,6 +257,23 @@ class ControlLayoutStore(context: Context)
 						.put("visible", item.visible)
 				)
 			}
+			val macrosArr = JSONArray()
+			profile.macros.forEach { m ->
+				m.sanitize()
+				val btns = JSONArray()
+				m.buttons.forEach { btns.put(it) }
+				macrosArr.put(
+					JSONObject()
+						.put("id", m.id)
+						.put("label", m.label)
+						.put("buttons", btns)
+						.put("mode", m.mode.name)
+						.put("cx", m.cx.toDouble())
+						.put("cy", m.cy.toDouble())
+						.put("scale", m.scale.toDouble())
+						.put("opacity", m.opacity)
+				)
+			}
 			return JSONObject()
 				.put("format", CONTROL_LAYOUT_FORMAT)
 				.put("version", CONTROL_LAYOUT_VERSION)
@@ -223,6 +281,7 @@ class ControlLayoutStore(context: Context)
 				.put("opacity", profile.opacity.coerceIn(10, 100))
 				.put("snapToGrid", profile.snapToGrid)
 				.put("items", itemsObj)
+				.put("macros", macrosArr)
 		}
 
 		fun exportProfileJson(profile: ControlLayoutProfile): String =
@@ -280,7 +339,42 @@ class ControlLayoutStore(context: Context)
 					items[id] = ControlLayoutItem(cx, cy, scale, itemOpacity, visible).sanitize()
 				}
 			}
-			return ControlLayoutProfile(name, opacity, snap, items).ensureComplete()
+			val macros = mutableListOf<MacroButtonItem>()
+			val macrosArr = entry.optJSONArray("macros")
+			if(macrosArr != null)
+			{
+				for(i in 0 until macrosArr.length())
+				{
+					val mObj = macrosArr.optJSONObject(i) ?: continue
+					val id = mObj.optString("id", "macro_$i").ifBlank { "macro_$i" }
+					val label = mObj.optString("label", "MACRO")
+					val mode = MacroMode.fromName(mObj.optString("mode", "HOLD"))
+					val btnArr = mObj.optJSONArray("buttons")
+					val btns = mutableListOf<String>()
+					if(btnArr != null)
+					{
+						for(j in 0 until btnArr.length())
+						{
+							val b = btnArr.optString(j, "").trim()
+							if(b.isNotEmpty()) btns.add(b)
+						}
+					}
+					if(btns.isEmpty()) continue
+					macros.add(
+						MacroButtonItem(
+							id = id,
+							label = label,
+							buttons = btns,
+							mode = mode,
+							cx = mObj.optDouble("cx", 0.5).toFloat(),
+							cy = mObj.optDouble("cy", 0.45).toFloat(),
+							scale = mObj.optDouble("scale", 1.0).toFloat(),
+							opacity = mObj.optInt("opacity", 100)
+						).sanitize()
+					)
+				}
+			}
+			return ControlLayoutProfile(name, opacity, snap, items, macros).ensureComplete()
 		}
 	}
 }

@@ -161,6 +161,17 @@
     <string name="touch_editor_import_failed">Não foi possível importar o layout: %1$s</string>
     <string name="touch_editor_export_success">Layout \"%1$s\" exportado!</string>
     <string name="touch_editor_export_failed">Não foi possível exportar o layout: %1$s</string>
+    <string name="touch_editor_add_macro">+ Macro</string>
+    <string name="touch_editor_delete_macro">Excluir</string>
+    <string name="touch_editor_macro_pick_buttons">Escolha os botões do macro</string>
+    <string name="touch_editor_macro_config_title">Modo e nome do botão macro</string>
+    <string name="touch_editor_macro_mode_hold">Combo (Segurar)</string>
+    <string name="touch_editor_macro_mode_toggle">Travar (Ligar / Desligar)</string>
+    <string name="touch_editor_macro_mode_turbo">Turbo (Disparo rápido)</string>
+    <string name="touch_editor_macro_name_hint">Rótulo (ex.: L1+R1, CORRER)</string>
+    <string name="stream_mic_toggle_content_description">Ativar ou mutar microfone (chat de voz)</string>
+    <string name="stream_mic_permission_denied">Permissão de microfone necessária para o chat de voz.</string>
+    <string name="stream_pip_content_description">Modo Picture-in-Picture (janela flutuante)</string>
     <string name="preferences_logs_title">Logs de sessão</string>
     <string name="preferences_logs_summary">Arquivos de log coletados de sessões anteriores para depuração</string>
     <string name="preferences_export_settings_title">Exportar configurações</string>

@@ -2,15 +2,22 @@
 
 package com.metallic.chiaki.stream
 
+import android.Manifest
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import androidx.appcompat.app.AlertDialog
 import android.graphics.Matrix
 import android.os.*
+import android.util.Rational
 import android.view.*
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
@@ -61,9 +68,21 @@ class StreamActivity : AppCompatActivity()
 	private val uiVisibilityHandler = Handler(Looper.getMainLooper())
 	private var specialControlsVisibilityOverride: Boolean? = null
 	private var rumbleController: RumbleController? = null
+	private var micStreamer: MicrophoneStreamer? = null
 	private var activityResumed = false
 	private var lastStats: VideoStats? = null
 	private var lastStatsTimeMs: Long = 0L
+
+	private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+		if(granted)
+		{
+			startMicrophone()
+		}
+		else
+		{
+			Toast.makeText(this, R.string.stream_mic_permission_denied, Toast.LENGTH_SHORT).show()
+		}
+	}
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
@@ -178,6 +197,18 @@ class StreamActivity : AppCompatActivity()
 			showOverlay()
 		}
 
+		micStreamer = MicrophoneStreamer { viewModel.session.activeSession }
+		binding.micToggleButton.setOnClickListener {
+			toggleMicrophone()
+			showOverlay()
+		}
+
+		binding.pipButton.isVisible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+			packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+		binding.pipButton.setOnClickListener {
+			enterPipMode()
+		}
+
 		binding.displayModeToggle.addOnButtonCheckedListener { _, _, _ ->
 			adjustStreamViewAspect()
 			showOverlay()
@@ -190,11 +221,85 @@ class StreamActivity : AppCompatActivity()
 
 		if(viewModel.preferences.rumbleEnabled)
 		{
-			val controller = RumbleController(this, viewModel.preferences.rumbleIntensity / 100.0f)
+			val controller = RumbleController(this, viewModel.preferences.rumbleIntensity / 100.0f, viewModel.input.usbDriver)
 			rumbleController = controller
 			viewModel.session.rumbleState.observe(this, Observer {
 				controller.rumble(it.left, it.right)
 			})
+		}
+	}
+
+	private fun toggleMicrophone()
+	{
+		val streamer = micStreamer ?: return
+		if(streamer.isActive)
+		{
+			streamer.stop()
+			updateMicButtonUi(false)
+			return
+		}
+		if(ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+		{
+			startMicrophone()
+		}
+		else
+		{
+			micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+		}
+	}
+
+	private fun startMicrophone()
+	{
+		val started = micStreamer?.start() == true
+		updateMicButtonUi(started)
+	}
+
+	private fun updateMicButtonUi(active: Boolean)
+	{
+		val activeTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.primary))
+		val idleTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.stream_text))
+		binding.micToggleButton.setIconResource(if(active) R.drawable.ic_mic else R.drawable.ic_mic_off)
+		binding.micToggleButton.iconTint = if(active) activeTint else idleTint
+	}
+
+	private fun enterPipMode()
+	{
+		if(Build.VERSION.SDK_INT < Build.VERSION_CODES.O)
+			return
+		if(!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
+			return
+		val params = PictureInPictureParams.Builder()
+			.setAspectRatio(Rational(16, 9))
+			.build()
+		runCatching { enterPictureInPictureMode(params) }
+	}
+
+	override fun onUserLeaveHint()
+	{
+		super.onUserLeaveHint()
+		if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+			viewModel.session.state.value == StreamStateConnected &&
+			packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
+		{
+			enterPipMode()
+		}
+	}
+
+	override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration)
+	{
+		super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+		if(isInPictureInPictureMode)
+		{
+			binding.overlay.visibility = View.GONE
+			binding.statsOverlayTextView.visibility = View.GONE
+			supportFragmentManager.findFragmentById(R.id.controlsFragment)?.view?.visibility = View.GONE
+			supportFragmentManager.findFragmentById(R.id.touchpadOnlyFragment)?.view?.visibility = View.GONE
+		}
+		else
+		{
+			binding.statsOverlayTextView.isVisible = viewModel.statsOverlayEnabled.value == true
+			applySpecialControlsVisibilityMode()
+			hideSystemUI()
 		}
 	}
 
@@ -261,12 +366,33 @@ class StreamActivity : AppCompatActivity()
 	override fun onPause()
 	{
 		super.onPause()
+		val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+		if(inPip)
+			return
 		activityResumed = false
 		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
 		uiVisibilityHandler.removeCallbacks(statsPollRunnable)
 		lastStats = null
+		micStreamer?.stop()
+		updateMicButtonUi(false)
 		rumbleController?.cancel()
 		viewModel.session.pause()
+	}
+
+	override fun onStop()
+	{
+		super.onStop()
+		if(activityResumed)
+		{
+			activityResumed = false
+			uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
+			uiVisibilityHandler.removeCallbacks(statsPollRunnable)
+			lastStats = null
+			micStreamer?.stop()
+			updateMicButtonUi(false)
+			rumbleController?.cancel()
+			viewModel.session.pause()
+		}
 	}
 
 	override fun onDestroy()
@@ -275,6 +401,7 @@ class StreamActivity : AppCompatActivity()
 		activityResumed = false
 		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
 		uiVisibilityHandler.removeCallbacks(statsPollRunnable)
+		micStreamer?.stop()
 		rumbleController?.cancel()
 		dialog?.dismiss()
 		dialog = null

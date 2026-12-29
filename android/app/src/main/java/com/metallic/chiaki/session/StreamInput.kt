@@ -21,7 +21,7 @@ class StreamInput(val context: Context, val preferences: Preferences)
 
 	val controllerState: ControllerState get()
 	{
-		val controllerState = sensorControllerState or physicalControllerState()
+		val controllerState = sensorControllerState or physicalControllerState() or usbControllerState or keyboardControllerState
 
 		val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 		@Suppress("DEPRECATION")
@@ -43,6 +43,14 @@ class StreamInput(val context: Context, val preferences: Preferences)
 
 	private val sensorControllerState = ControllerState() // from Motion Sensors
 	private val physicalDevices = mutableMapOf<String, PhysicalDeviceState>()
+	private val pressedKeyboardKeys = mutableSetOf<Int>()
+	private var keyboardControllerState = ControllerState()
+	@Volatile
+	private var usbControllerState = ControllerState()
+	val usbDriver = UsbPlayStationControllerDriver(context) { state ->
+		usbControllerState = state
+		comboHandler.post { controllerStateUpdated() }
+	}
 	private val comboHandler = Handler(Looper.getMainLooper())
 	private val comboDelayMs = 65L
 	private val sensorMinDispatchIntervalMs = 8L
@@ -158,6 +166,7 @@ class StreamInput(val context: Context, val preferences: Preferences)
 			}
 			val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
 			inputManager?.registerInputDeviceListener(inputDeviceListener, comboHandler)
+			usbDriver.start()
 
 			if(preferences.motionEnabled)
 			{
@@ -177,6 +186,7 @@ class StreamInput(val context: Context, val preferences: Preferences)
 		{
 			val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
 			inputManager?.unregisterInputDeviceListener(inputDeviceListener)
+			usbDriver.stop()
 			if(preferences.motionEnabled)
 			{
 				val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -195,6 +205,8 @@ class StreamInput(val context: Context, val preferences: Preferences)
 			state.pressedKeys.clear()
 			state.axisValues.clear()
 		}
+		pressedKeyboardKeys.clear()
+		keyboardControllerState = ControllerState()
 		activeSpecialActions.clear()
 	}
 
@@ -202,6 +214,7 @@ class StreamInput(val context: Context, val preferences: Preferences)
 	{
 		val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
 		inputManager?.unregisterInputDeviceListener(inputDeviceListener)
+		usbDriver.stop()
 		val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
 		sensorManager?.unregisterListener(sensorEventListener)
 		clearPhysicalInputs()
@@ -218,11 +231,78 @@ class StreamInput(val context: Context, val preferences: Preferences)
 		controllerStateChangedCallback?.let { it(controllerState) }
 	}
 
+	private fun isPhysicalKeyboardEvent(event: KeyEvent): Boolean
+	{
+		val dev = event.device ?: return false
+		if(PhysicalControllerMappings.isController(dev))
+			return false
+		return (dev.sources and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD &&
+			dev.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+	}
+
+	private fun handleKeyboardKeyEvent(event: KeyEvent): Boolean
+	{
+		val handledKeys = setOf(
+			KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D,
+			KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+			KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_Z,
+			KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_X,
+			KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_J,
+			KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_3,
+			KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_CTRL_LEFT,
+			KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_O, KeyEvent.KEYCODE_F1
+		)
+		if(event.keyCode !in handledKeys)
+			return false
+
+		if(event.action == KeyEvent.ACTION_DOWN)
+			pressedKeyboardKeys.add(event.keyCode)
+		else
+			pressedKeyboardKeys.remove(event.keyCode)
+
+		val st = ControllerState()
+		var buttons = 0U
+		if(KeyEvent.KEYCODE_DPAD_UP in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_DPAD_UP
+		if(KeyEvent.KEYCODE_DPAD_DOWN in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_DPAD_DOWN
+		if(KeyEvent.KEYCODE_DPAD_LEFT in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_DPAD_LEFT
+		if(KeyEvent.KEYCODE_DPAD_RIGHT in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_DPAD_RIGHT
+		if(KeyEvent.KEYCODE_ENTER in pressedKeyboardKeys || KeyEvent.KEYCODE_SPACE in pressedKeyboardKeys || KeyEvent.KEYCODE_Z in pressedKeyboardKeys)
+			buttons = buttons or ControllerState.BUTTON_CROSS
+		if(KeyEvent.KEYCODE_ESCAPE in pressedKeyboardKeys || KeyEvent.KEYCODE_DEL in pressedKeyboardKeys || KeyEvent.KEYCODE_X in pressedKeyboardKeys)
+			buttons = buttons or ControllerState.BUTTON_MOON
+		if(KeyEvent.KEYCODE_C in pressedKeyboardKeys || KeyEvent.KEYCODE_I in pressedKeyboardKeys)
+			buttons = buttons or ControllerState.BUTTON_PYRAMID
+		if(KeyEvent.KEYCODE_V in pressedKeyboardKeys || KeyEvent.KEYCODE_J in pressedKeyboardKeys)
+			buttons = buttons or ControllerState.BUTTON_BOX
+		if(KeyEvent.KEYCODE_Q in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_L1
+		if(KeyEvent.KEYCODE_E in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_R1
+		if(KeyEvent.KEYCODE_1 in pressedKeyboardKeys) st.l2State = 255U
+		if(KeyEvent.KEYCODE_3 in pressedKeyboardKeys) st.r2State = 255U
+		if(KeyEvent.KEYCODE_SHIFT_LEFT in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_L3
+		if(KeyEvent.KEYCODE_CTRL_LEFT in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_R3
+		if(KeyEvent.KEYCODE_TAB in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_TOUCHPAD
+		if(KeyEvent.KEYCODE_P in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_OPTIONS
+		if(KeyEvent.KEYCODE_O in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_SHARE
+		if(KeyEvent.KEYCODE_F1 in pressedKeyboardKeys) buttons = buttons or ControllerState.BUTTON_PS
+
+		val lx = (if(KeyEvent.KEYCODE_D in pressedKeyboardKeys) 1 else 0) - (if(KeyEvent.KEYCODE_A in pressedKeyboardKeys) 1 else 0)
+		val ly = (if(KeyEvent.KEYCODE_S in pressedKeyboardKeys) 1 else 0) - (if(KeyEvent.KEYCODE_W in pressedKeyboardKeys) 1 else 0)
+		st.leftX = (lx * Short.MAX_VALUE).toShort()
+		st.leftY = (ly * Short.MAX_VALUE).toShort()
+		st.buttons = buttons
+
+		keyboardControllerState = st
+		controllerStateUpdated()
+		return true
+	}
+
 	fun dispatchKeyEvent(event: KeyEvent): Boolean
 	{
 		//Log.i("StreamSession", "key event $event")
 		if(event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP)
 			return false
+		if(isPhysicalKeyboardEvent(event))
+			return handleKeyboardKeyEvent(event)
 		val device = event.device
 		val deviceKey = device?.let { PhysicalControllerMappings.deviceKey(it) } ?: "unknown"
 		val state = physicalState(deviceKey, device)

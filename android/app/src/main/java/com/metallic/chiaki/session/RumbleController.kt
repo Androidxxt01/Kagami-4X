@@ -10,7 +10,11 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.InputDevice
 
-class RumbleController(private val context: Context, intensityMultiplier: Float = 1.0f)
+class RumbleController(
+	private val context: Context,
+	intensityMultiplier: Float = 1.0f,
+	private val usbDriver: UsbPlayStationControllerDriver? = null
+)
 {
 	companion object
 	{
@@ -45,6 +49,13 @@ class RumbleController(private val context: Context, intensityMultiplier: Float 
 		val rightAmp = scaleAmplitude(right.toInt())
 
 		var vibratedController = false
+		if(usbDriver?.isConnected == true)
+		{
+			val adaptiveLevel = maxOf(leftAmp, rightAmp) / 2
+			if(usbDriver.sendFeedback(leftAmp.toUByte(), rightAmp.toUByte(), adaptiveLevel))
+				vibratedController = true
+		}
+
 		val deviceIds = InputDevice.getDeviceIds()
 		for(id in deviceIds)
 		{
@@ -67,6 +78,8 @@ class RumbleController(private val context: Context, intensityMultiplier: Float 
 
 	fun cancel()
 	{
+		if(usbDriver?.isConnected == true)
+			usbDriver.sendFeedback(0U, 0U, 0)
 		val deviceIds = InputDevice.getDeviceIds()
 		for(id in deviceIds)
 		{

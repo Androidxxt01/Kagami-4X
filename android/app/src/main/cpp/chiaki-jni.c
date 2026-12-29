@@ -10,6 +10,7 @@
 #include <chiaki/discoveryservice.h>
 #include <chiaki/regist.h>
 #include <chiaki/remote/holepunch.h>
+#include <chiaki/audiosender.h>
 
 #include <string.h>
 #include <linux/in.h>
@@ -204,6 +205,7 @@ typedef struct android_chiaki_session_t
 
 	AndroidChiakiVideoDecoder video_decoder;
 	AndroidChiakiAudioDecoder audio_decoder;
+	ChiakiAudioSender *mic_sender;
 	void *audio_output;
 	char *psn_duid;
 	bool ps5;
@@ -626,6 +628,11 @@ JNIEXPORT void JNICALL JNI_FCN(sessionFree)(JNIEnv *env, jobject obj, jlong ptr)
 		return;
 	CHIAKI_LOGI(session->log, "Shutting down JNI Session");
 	chiaki_session_fini(&session->session);
+	if(session->mic_sender)
+	{
+		chiaki_audio_sender_free(session->mic_sender);
+		session->mic_sender = NULL;
+	}
 	android_chiaki_video_decoder_fini(&session->video_decoder);
 	android_chiaki_audio_decoder_fini(&session->audio_decoder);
 	android_chiaki_audio_output_free(session->audio_output);
@@ -782,6 +789,43 @@ JNIEXPORT void JNICALL JNI_FCN(sessionReconnectAudio)(JNIEnv *env, jobject obj, 
 	if(!session)
 		return;
 	android_chiaki_audio_output_reconnect(session->audio_output);
+}
+
+JNIEXPORT jint JNICALL JNI_FCN(sessionConnectMicrophone)(JNIEnv *env, jobject obj, jlong ptr)
+{
+	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session)
+		return CHIAKI_ERR_INVALID_DATA;
+	if(!session->mic_sender)
+	{
+		session->mic_sender = chiaki_audio_sender_new(session->log, &session->session);
+		if(!session->mic_sender)
+			return CHIAKI_ERR_MEMORY;
+	}
+	return chiaki_session_connect_microphone(&session->session);
+}
+
+JNIEXPORT jint JNICALL JNI_FCN(sessionToggleMicrophone)(JNIEnv *env, jobject obj, jlong ptr, jboolean muted)
+{
+	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session)
+		return CHIAKI_ERR_INVALID_DATA;
+	return chiaki_session_toggle_microphone(&session->session, muted == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL JNI_FCN(sessionSendMicOpusPacket)(JNIEnv *env, jobject obj, jlong ptr, jbyteArray opus_java)
+{
+	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	if(!session || !session->mic_sender || !opus_java)
+		return;
+	jsize len = E->GetArrayLength(env, opus_java);
+	if(len <= 0)
+		return;
+	jbyte *bytes = E->GetByteArrayElements(env, opus_java, NULL);
+	if(!bytes)
+		return;
+	chiaki_audio_sender_opus_data(session->mic_sender, (uint8_t *)bytes, (size_t)len);
+	E->ReleaseByteArrayElements(env, opus_java, bytes, JNI_ABORT);
 }
 
 typedef struct android_discovery_service_t

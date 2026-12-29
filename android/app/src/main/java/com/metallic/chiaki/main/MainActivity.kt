@@ -394,4 +394,27 @@ class MainActivity : AppCompatActivity()
 			.create()
 			.show()
 	}
+
+	override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean
+	{
+		return when(keyCode)
+		{
+			android.view.KeyEvent.KEYCODE_BUTTON_START ->
+			{
+				startActivity(Intent(this, SettingsActivity::class.java))
+				true
+			}
+			android.view.KeyEvent.KEYCODE_BUTTON_Y ->
+			{
+				startActivity(Intent(this, com.metallic.chiaki.tunnel.TailscaleActivity::class.java))
+				true
+			}
+			android.view.KeyEvent.KEYCODE_BUTTON_X ->
+			{
+				openPsnRemotePlayPicker()
+				true
+			}
+			else -> super.onKeyDown(keyCode, event)
+		}
+	}
 }
