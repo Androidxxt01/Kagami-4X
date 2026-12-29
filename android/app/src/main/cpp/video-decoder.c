@@ -8,11 +8,39 @@
 #include <media/NdkMediaFormat.h>
 #include <android/native_window_jni.h>
 
+#include <dlfcn.h>
 #include <string.h>
 
 #define INPUT_BUFFER_TIMEOUT_MS 10
 
 static void *android_chiaki_video_decoder_output_thread_func(void *user);
+
+static void set_window_frame_rate_if_supported(ANativeWindow *window, float fps)
+{
+	if(!window || fps <= 0.0f)
+		return;
+	typedef int32_t (*SetFrameRateWithChangeStrategyFn)(ANativeWindow *, float, int8_t, int8_t);
+	typedef int32_t (*SetFrameRateFn)(ANativeWindow *, float, int8_t);
+
+	void *handle = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
+	if(!handle)
+		return;
+
+	SetFrameRateWithChangeStrategyFn set_with_strategy =
+		(SetFrameRateWithChangeStrategyFn)dlsym(handle, "ANativeWindow_setFrameRateWithChangeStrategy");
+	if(set_with_strategy)
+	{
+		// compatibility=1 (FIXED_SOURCE), changeFrameRateStrategy=1 (ALWAYS)
+		set_with_strategy(window, fps, 1, 1);
+	}
+	else
+	{
+		SetFrameRateFn set_rate = (SetFrameRateFn)dlsym(handle, "ANativeWindow_setFrameRate");
+		if(set_rate)
+			set_rate(window, fps, 1);
+	}
+	dlclose(handle);
+}
 
 ChiakiErrorCode android_chiaki_video_decoder_init(AndroidChiakiVideoDecoder *decoder, ChiakiLog *log, int32_t target_width, int32_t target_height, ChiakiCodec codec, bool low_latency)
 {
@@ -153,6 +181,9 @@ void android_chiaki_video_decoder_set_surface(AndroidChiakiVideoDecoder *decoder
 		goto error_surface;
 	}
 
+	if(decoder->low_latency)
+		set_window_frame_rate_if_supported(decoder->window, 60.0f);
+
 	AMediaFormat *format = AMediaFormat_new();
 	AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
 	AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, decoder->target_width);
@@ -161,13 +192,27 @@ void android_chiaki_video_decoder_set_surface(AndroidChiakiVideoDecoder *decoder
 	{
 		AMediaFormat_setInt32(format, "low-latency", 1);
 		AMediaFormat_setInt32(format, "priority", 0);
-		AMediaFormat_setInt32(format, "operating-rate", 32767);
+		AMediaFormat_setInt32(format, "operating-rate", 240);
+		AMediaFormat_setInt32(format, "vendor.qti-ext-dec-low-latency.enable", 1);
+		AMediaFormat_setInt32(format, "vendor.rtc-ext-dec-low-latency.enable", 1);
 	}
 
 	media_status_t r = AMediaCodec_configure(decoder->codec, format, decoder->window, NULL, 0);
 	if(r != AMEDIA_OK && decoder->low_latency)
 	{
-		CHIAKI_LOGW(decoder->log, "AMediaCodec_configure() with low-latency hints failed (%d), retrying with standard format", (int)r);
+		CHIAKI_LOGW(decoder->log, "AMediaCodec_configure() with full low-latency hints failed (%d), retrying core low-latency format", (int)r);
+		AMediaFormat_delete(format);
+		format = AMediaFormat_new();
+		AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
+		AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, decoder->target_width);
+		AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, decoder->target_height);
+		AMediaFormat_setInt32(format, "low-latency", 1);
+		AMediaFormat_setInt32(format, "priority", 0);
+		r = AMediaCodec_configure(decoder->codec, format, decoder->window, NULL, 0);
+	}
+	if(r != AMEDIA_OK && decoder->low_latency)
+	{
+		CHIAKI_LOGW(decoder->log, "AMediaCodec_configure() with core low-latency hints failed (%d), retrying standard format", (int)r);
 		AMediaFormat_delete(format);
 		format = AMediaFormat_new();
 		AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
@@ -284,6 +329,24 @@ static void *android_chiaki_video_decoder_output_thread_func(void *user)
 		ssize_t status = AMediaCodec_dequeueOutputBuffer(decoder->codec, &info, 100000);
 		if(status >= 0)
 		{
+			if(decoder->low_latency && !(info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM))
+			{
+				while(1)
+				{
+					AMediaCodecBufferInfo next_info;
+					ssize_t next_status = AMediaCodec_dequeueOutputBuffer(decoder->codec, &next_info, 0);
+					if(next_status < 0)
+						break;
+					AMediaCodec_releaseOutputBuffer(decoder->codec, (size_t)status, false);
+					if(info.size != 0)
+						atomic_fetch_add_explicit(&decoder->frames_decoded, 1, memory_order_relaxed);
+					status = next_status;
+					info = next_info;
+					if(info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM)
+						break;
+				}
+			}
+
 			bool render = info.size != 0;
 			AMediaCodec_releaseOutputBuffer(decoder->codec, (size_t)status, render);
 			if(render)
