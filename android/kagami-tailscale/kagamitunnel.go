@@ -229,6 +229,9 @@ func Start(dataDir string, authKey string, hostname string, host PlatformHost) e
 		return fmt.Errorf("wgengine.NewUserspaceEngine: %w", err)
 	}
 	sys.Set(eng)
+	if w, ok := sys.Tun.GetOK(); ok && w != nil {
+		w.Start()
+	}
 
 	statePath := filepath.Join(dataDir, "tailscale.state")
 	st, err := store.New(logf, statePath)
