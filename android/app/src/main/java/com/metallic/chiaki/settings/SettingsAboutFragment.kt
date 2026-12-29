@@ -21,7 +21,7 @@ class SettingsAboutFragment: Fragment(), TitleFragment
 {
 	companion object
 	{
-		private const val REPOSITORY_URL = "https://github.com/Androidxxt01/Chiaki-android-new"
+		private const val REPOSITORY_URL = "https://github.com/Androidxxt01/Kagami-4X"
 		private const val LICENSE_URL = "https://www.gnu.org/licenses/agpl-3.0.html"
 	}
 
