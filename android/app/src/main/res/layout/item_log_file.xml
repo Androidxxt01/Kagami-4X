@@ -70,7 +70,7 @@
             app:layout_constraintEnd_toEndOf="@id/nameTextView"
             app:layout_constraintTop_toBottomOf="@id/nameTextView"
             app:layout_constraintBottom_toBottomOf="parent"
-            tools:text="chiaki_session_2026.log" />
+            tools:text="kagami4x_session_2026.log" />
 
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/shareButton"

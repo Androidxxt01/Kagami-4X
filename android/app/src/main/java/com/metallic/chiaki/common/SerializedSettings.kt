@@ -128,7 +128,7 @@ fun exportAndShareAllSettings(activity: Activity, scope: CoroutineScope)
 	val db = getDatabase(activity)
 	val dir = File(activity.cacheDir, "export_settings")
 	dir.mkdirs()
-	val file = File(dir, "chiaki-settings.json")
+	val file = File(dir, "kagami4x-settings.json")
 	scope.launch {
 		val json = exportAllSettings(db)
 		withContext(Dispatchers.IO) {

@@ -13,9 +13,9 @@ val fileProviderAuthority = "com.metallic.chiaki.fileprovider"
 private const val baseDirName = "session_logs" // must be in sync with filepaths.xml
 private const val dateFormatPattern = "yyyy-MM-dd_HH-mm-ss-SSS"
 private fun newDateFormat() = SimpleDateFormat(dateFormatPattern, Locale.US)
-private const val filePrefix = "chiaki_session_"
+private const val filePrefix = "kagami4x_session_"
 private const val filePostfix = ".log"
-private val fileRegex = Regex("$filePrefix(.*)$filePostfix")
+private val fileRegex = Regex("(?:kagami4x|chiaki)_session_(.*)$filePostfix")
 private const val keepLogFilesCount = 5
 
 class LogFile private constructor(val logManager: LogManager, val filename: String)
