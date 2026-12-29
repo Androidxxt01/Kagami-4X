@@ -63,7 +63,7 @@
         android:visibility="gone"
         android:clickable="true"
         android:focusable="true"
-        app:layout_behavior=".main.FloatingActionButtonBackgroundBehavior"/>
+        app:layout_behavior="com.metallic.chiaki.main.FloatingActionButtonBackgroundBehavior"/>
 
     <LinearLayout
         android:id="@+id/floatingActionButtonDial"
@@ -75,7 +75,7 @@
         android:layout_marginEnd="20dp"
         android:layout_height="wrap_content"
         android:layout_width="wrap_content"
-        app:layout_behavior=".main.FloatingActionButtonSpeedDialBehavior"
+        app:layout_behavior="com.metallic.chiaki.main.FloatingActionButtonSpeedDialBehavior"
         android:gravity="end"
         android:clipChildren="false">
 
