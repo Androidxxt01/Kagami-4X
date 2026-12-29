@@ -14,6 +14,12 @@
             app:icon="@drawable/ic_console_simple"/>
 
         <Preference
+            app:key="tailscale_tunnel"
+            app:title="@string/tailscale_title"
+            app:summary="@string/preferences_tailscale_summary"
+            app:icon="@drawable/ic_vpn_tunnel"/>
+
+        <Preference
             app:key="touch_controls"
             app:title="@string/preferences_touch_controls_title"
             app:icon="@drawable/ic_gamepad"/>

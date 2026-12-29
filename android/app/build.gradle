@@ -136,7 +136,7 @@ ksp {
 }
 
 dependencies {
-    implementation fileTree(dir: 'libs', include: ['*.jar'])
+    implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
     implementation libs.activity.ktx
     implementation libs.appcompat
     implementation libs.core.ktx

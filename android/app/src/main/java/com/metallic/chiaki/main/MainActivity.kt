@@ -159,6 +159,12 @@ class MainActivity : AppCompatActivity()
 
 	override fun onOptionsItemSelected(item: MenuItem): Boolean = when(item.itemId)
 	{
+		R.id.action_tailscale_tunnel ->
+		{
+			startActivity(Intent(this, com.metallic.chiaki.tunnel.TailscaleActivity::class.java))
+			true
+		}
+
 		R.id.action_psn_remote_play ->
 		{
 			openPsnRemotePlayPicker()

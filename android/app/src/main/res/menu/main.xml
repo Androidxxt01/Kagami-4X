@@ -3,6 +3,12 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <item
+        android:id="@+id/action_tailscale_tunnel"
+        android:icon="@drawable/ic_vpn_tunnel"
+        android:title="@string/tailscale_title"
+        app:showAsAction="ifRoom" />
+
+    <item
         android:id="@+id/action_psn_remote_play"
         android:icon="@drawable/ic_remote_play"
         android:title="@string/action_psn_remote_play"

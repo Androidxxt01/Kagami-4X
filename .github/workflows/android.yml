@@ -60,10 +60,38 @@ jobs:
             ${{ runner.os }}-native-${{ env.ABI_MODE }}-
             ${{ runner.os }}-native-
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.3'
+          cache: false
+
+      - name: Cache Go modules and gomobile
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/go/bin
+            ~/.cache/go-build
+          key: ${{ runner.os }}-go-tailscale-${{ hashFiles('android/kagami-tailscale/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-tailscale-
+
       - name: Install Android NDK and CMake
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build embedded Tailscale AAR
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+        run: |
+          export PATH="$HOME/go/bin:$(go env GOPATH)/bin:$PATH"
+          if ! command -v gomobile >/dev/null 2>&1 || ! command -v gobind >/dev/null 2>&1; then
+            go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20250606033058-a2a15c67f36f
+            go install golang.org/x/mobile/cmd/gobind@v0.0.0-20250606033058-a2a15c67f36f
+          fi
+          bash android/kagami-tailscale/build-aar.sh "${ABI_MODE}"
 
       - name: Install protobuf compiler and ccache
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler ccache

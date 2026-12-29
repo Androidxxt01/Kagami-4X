@@ -39,3 +39,6 @@ chiaki.conf
 .cache/
 *.vscode
 site/
+android/app/libs/kagamitunnel.aar
+android/app/libs/kagamitunnel-sources.jar
+
