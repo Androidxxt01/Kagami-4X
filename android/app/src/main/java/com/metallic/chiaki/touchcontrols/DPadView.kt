@@ -4,13 +4,15 @@ package com.metallic.chiaki.touchcontrols
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
-import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat
-import com.metallic.chiaki.R
 import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.min
 
 class DPadView @JvmOverloads constructor(
 	context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
@@ -43,11 +45,16 @@ class DPadView @JvmOverloads constructor(
 	 * Radius (as a fraction of the entire DPad Radius)
 	 * to be used as a deadzone in the center on move events
 	 */
-	private val deadzoneRadius = 0.3f
+	private val deadzoneRadius = 0.28f
 
-	private val dpadIdleDrawable = VectorDrawableCompat.create(resources, R.drawable.control_dpad_idle, null)
-	private val dpadLeftDrawable = VectorDrawableCompat.create(resources, R.drawable.control_dpad_left, null)
-	private val dpadLeftUpDrawable = VectorDrawableCompat.create(resources, R.drawable.control_dpad_left_up, null)
+	private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+	private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		style = Paint.Style.STROKE
+		strokeJoin = Paint.Join.ROUND
+	}
+	private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+	private val armPath = Path()
+	private val arrowPath = Path()
 
 	private val touchTracker = TouchTracker().also {
 		it.positionChangedCallback = this::updateState
@@ -57,25 +64,82 @@ class DPadView @JvmOverloads constructor(
 	{
 		super.onDraw(canvas)
 
-		val state = state
-		val drawable: VectorDrawableCompat?
-		if(state != null)
-		{
-			drawable = if(state.isDiagonal) dpadLeftUpDrawable else dpadLeftDrawable
-			when(state)
-			{
-				Direction.UP, Direction.RIGHT_UP -> canvas.rotate(90f, width.toFloat() * 0.5f, height.toFloat() * 0.5f)
-				Direction.DOWN, Direction.LEFT_DOWN -> canvas.rotate(90f*3f, width.toFloat() * 0.5f, height.toFloat() * 0.5f)
-				Direction.LEFT, Direction.LEFT_UP -> {}
-				Direction.RIGHT, Direction.RIGHT_DOWN -> canvas.rotate(90f*2f, width.toFloat() * 0.5f, height.toFloat() * 0.5f)
-			}
-		}
-		else
-			drawable = dpadIdleDrawable
+		val w = (width - paddingLeft - paddingRight).toFloat()
+		val h = (height - paddingTop - paddingBottom).toFloat()
+		val size = min(w, h)
+		if(size <= 4f)
+			return
 
-		drawable?.setBounds(paddingLeft, paddingTop, width - paddingRight, height - paddingBottom)
-		//drawable?.alpha = 127
-		drawable?.draw(canvas)
+		val cx = paddingLeft + w * 0.5f
+		val cy = paddingTop + h * 0.5f
+		val r = size * 0.48f
+		val strokeW = (size * 0.022f).coerceIn(1.6f, 3.6f)
+
+		// Subtle circular backing ring
+		fillPaint.color = 0x420E1624
+		canvas.drawCircle(cx, cy, r, fillPaint)
+		strokePaint.color = 0x35FFFFFF
+		strokePaint.strokeWidth = strokeW * 0.8f
+		canvas.drawCircle(cx, cy, r - strokeW * 0.5f, strokePaint)
+
+		val active = state
+		val upPressed = active == Direction.UP || active == Direction.LEFT_UP || active == Direction.RIGHT_UP
+		val downPressed = active == Direction.DOWN || active == Direction.LEFT_DOWN || active == Direction.RIGHT_DOWN
+		val leftPressed = active == Direction.LEFT || active == Direction.LEFT_UP || active == Direction.LEFT_DOWN
+		val rightPressed = active == Direction.RIGHT || active == Direction.RIGHT_UP || active == Direction.RIGHT_DOWN
+
+		drawArm(canvas, cx, cy, r, strokeW, 0f, upPressed)
+		drawArm(canvas, cx, cy, r, strokeW, 90f, rightPressed)
+		drawArm(canvas, cx, cy, r, strokeW, 180f, downPressed)
+		drawArm(canvas, cx, cy, r, strokeW, 270f, leftPressed)
+
+		// Center pivot dot
+		fillPaint.color = if(active != null) 0x99339DFF.toInt() else 0x55FFFFFF
+		canvas.drawCircle(cx, cy, r * 0.11f, fillPaint)
+	}
+
+	private fun drawArm(canvas: Canvas, cx: Float, cy: Float, r: Float, strokeW: Float, rotationDeg: Float, pressed: Boolean)
+	{
+		canvas.save()
+		canvas.rotate(rotationDeg, cx, cy)
+
+		val innerTip = r * 0.17f
+		val shoulder = r * 0.34f
+		val outer = r * 0.90f
+		val halfW = r * 0.24f
+		val corner = r * 0.09f
+
+		armPath.reset()
+		armPath.moveTo(cx, cy - innerTip)
+		armPath.lineTo(cx - halfW, cy - shoulder)
+		armPath.lineTo(cx - halfW, cy - outer + corner)
+		armPath.quadTo(cx - halfW, cy - outer, cx - halfW + corner, cy - outer)
+		armPath.lineTo(cx + halfW - corner, cy - outer)
+		armPath.quadTo(cx + halfW, cy - outer, cx + halfW, cy - outer + corner)
+		armPath.lineTo(cx + halfW, cy - shoulder)
+		armPath.close()
+
+		fillPaint.color = if(pressed) 0xB02997FF.toInt() else 0x9910192A.toInt()
+		canvas.drawPath(armPath, fillPaint)
+
+		strokePaint.color = if(pressed) 0xFF66B8FF.toInt() else 0x7AFFFFFF
+		strokePaint.strokeWidth = strokeW
+		canvas.drawPath(armPath, strokePaint)
+
+		// Directional chevron indicator
+		val arrowTipY = cy - outer * 0.78f
+		val arrowBaseY = cy - outer * 0.56f
+		val arrowHalfW = halfW * 0.44f
+		arrowPath.reset()
+		arrowPath.moveTo(cx, arrowTipY)
+		arrowPath.lineTo(cx - arrowHalfW, arrowBaseY)
+		arrowPath.lineTo(cx + arrowHalfW, arrowBaseY)
+		arrowPath.close()
+
+		arrowPaint.color = if(pressed) Color.WHITE else 0xCCDFE9F7.toInt()
+		canvas.drawPath(arrowPath, arrowPaint)
+
+		canvas.restore()
 	}
 
 	private fun directionForPosition(position: Vector): Direction
@@ -128,5 +192,4 @@ class DPadView @JvmOverloads constructor(
 		touchTracker.touchEvent(event)
 		return true
 	}
-
 }

@@ -6,27 +6,27 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
-import android.graphics.drawable.Drawable
+import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
-import com.metallic.chiaki.R
 import kotlin.math.abs
+import kotlin.math.min
 
 class AnalogStickView @JvmOverloads constructor(
 	context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr)
 {
-	var radius: Float
+	var radius: Float = 0f
 		private set
 	private var handleRadius: Float = 0f
-	private var baseRadius: Float = 0f
-	private var baseHandleRadius: Float = 0f
-	private var initialWidth = 0
-	private var initialHeight = 0
-	private val drawableBase: Drawable?
-	private val drawableHandle: Drawable?
+
+	var stickLabel: String = ""
+		set(value)
+		{
+			field = value
+			invalidate()
+		}
 
 	var state = Vector(0f, 0f)
 		private set(value)
@@ -42,52 +42,73 @@ class AnalogStickView @JvmOverloads constructor(
 	}
 
 	private var center: Vector? = null
-
-	/**
-	 * Same as state, but scaled to the circle
-	 */
 	private var handlePosition: Vector = Vector(0f, 0f)
 
-	private val clipBoundsTmp = Rect()
-
-	init
-	{
-		context.theme.obtainStyledAttributes(attrs, R.styleable.AnalogStickView, 0, 0).apply {
-			baseRadius = getDimension(R.styleable.AnalogStickView_radius, 0f)
-			baseHandleRadius = getDimension(R.styleable.AnalogStickView_handleRadius, 0f)
-			radius = baseRadius
-			handleRadius = baseHandleRadius
-			drawableBase = getDrawable(R.styleable.AnalogStickView_drawableBase)
-			drawableHandle = getDrawable(R.styleable.AnalogStickView_drawableHandle)
-			recycle()
-		}
+	private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+	private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+	private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		textAlign = Paint.Align.CENTER
+		typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
 	}
 
 	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int)
 	{
 		super.onSizeChanged(w, h, oldw, oldh)
-		if (initialWidth == 0 || initialHeight == 0) { initialWidth = w; initialHeight = h }
-		val scale = minOf(w.toFloat() / initialWidth.coerceAtLeast(1), h.toFloat() / initialHeight.coerceAtLeast(1))
-		radius = baseRadius * scale
-		handleRadius = baseHandleRadius * scale
+		val minDim = min(w, h).toFloat().coerceAtLeast(1f)
+		// Always proportional to actual view size — never drifts across rotations/resizes.
+		radius = minDim * 0.28f
+		handleRadius = minDim * 0.19f
 		invalidate()
 	}
 
 	override fun onDraw(canvas: Canvas)
 	{
 		super.onDraw(canvas)
+		if(radius <= 1f || handleRadius <= 1f)
+			return
 
-		val center = center
-		if(center != null)
+		val activeCenter = center
+		val drawCenter = activeCenter ?: Vector(width * 0.5f, height * 0.5f)
+		val isActive = activeCenter != null
+
+		val outerRadius = radius + handleRadius
+		val strokeW = (outerRadius * 0.045f).coerceIn(1.6f, 3.8f)
+
+		// Base ring
+		fillPaint.color = if(isActive) 0x5A0F1A2E else 0x3D0E1624
+		canvas.drawCircle(drawCenter.x, drawCenter.y, outerRadius, fillPaint)
+
+		strokePaint.strokeWidth = strokeW
+		strokePaint.color = if(isActive) 0xCC339DFF.toInt() else 0x5AFFFFFF
+		canvas.drawCircle(drawCenter.x, drawCenter.y, outerRadius - strokeW * 0.5f, strokePaint)
+
+		// Subtle inner guide ring
+		strokePaint.strokeWidth = strokeW * 0.6f
+		strokePaint.color = if(isActive) 0x44339DFF else 0x24FFFFFF
+		canvas.drawCircle(drawCenter.x, drawCenter.y, radius * 0.62f, strokePaint)
+
+		// Thumbstick cap
+		val handleX = drawCenter.x + handlePosition.x * radius
+		val handleY = drawCenter.y + handlePosition.y * radius
+
+		fillPaint.color = if(isActive) 0xCC1E3A5F.toInt() else 0x9E141E30.toInt()
+		canvas.drawCircle(handleX, handleY, handleRadius, fillPaint)
+
+		// Concave inner rim
+		strokePaint.strokeWidth = strokeW * 0.9f
+		strokePaint.color = if(isActive) 0xFF66B8FF.toInt() else 0x8AFFFFFF.toInt()
+		canvas.drawCircle(handleX, handleY, handleRadius - strokeW * 0.5f, strokePaint)
+
+		strokePaint.strokeWidth = strokeW * 0.6f
+		strokePaint.color = if(isActive) 0x55FFFFFF else 0x33FFFFFF
+		canvas.drawCircle(handleX, handleY, handleRadius * 0.66f, strokePaint)
+
+		if(stickLabel.isNotEmpty())
 		{
-			val circleRadius = radius + handleRadius
-			drawableBase?.setBounds((center.x - circleRadius).toInt(), (center.y - circleRadius).toInt(), (center.x + circleRadius).toInt(), (center.y + circleRadius).toInt())
-			drawableBase?.draw(canvas)
-
-			val handleX = center.x + handlePosition.x * radius
-			val handleY = center.y + handlePosition.y * radius
-			drawableHandle?.setBounds((handleX - handleRadius).toInt(), (handleY - handleRadius).toInt(), (handleX + handleRadius).toInt(),(handleY + handleRadius).toInt())
-			drawableHandle?.draw(canvas)
+			textPaint.textSize = (handleRadius * 0.82f).coerceIn(10f, 36f)
+			textPaint.color = if(isActive) Color.WHITE else 0xB8DFE9F7.toInt()
+			val fm = textPaint.fontMetrics
+			canvas.drawText(stickLabel, handleX, handleY - (fm.ascent + fm.descent) * 0.5f, textPaint)
 		}
 	}
 
@@ -105,12 +126,16 @@ class AnalogStickView @JvmOverloads constructor(
 			return
 		}
 
-		val center: Vector = this.center ?: position
-		this.center = center
+		val outerRadius = radius + handleRadius
+		val currentCenter = this.center ?: Vector(
+			position.x.coerceIn(outerRadius, (width - outerRadius).coerceAtLeast(outerRadius)),
+			position.y.coerceIn(outerRadius, (height - outerRadius).coerceAtLeast(outerRadius))
+		)
+		this.center = currentCenter
 
-		val dir = position - center
+		val dir = position - currentCenter
 		val length = dir.length
-		if(length > 0)
+		if(length > 0f)
 		{
 			val strength = if(length > radius) 1.0f else length / radius
 			val dirNormalized = dir / length

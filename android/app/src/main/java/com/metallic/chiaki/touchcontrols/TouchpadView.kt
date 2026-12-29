@@ -90,14 +90,64 @@ class TouchpadView @JvmOverloads constructor(
 		cancelAllTouches()
 	}
 
+	private val padFillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+		style = android.graphics.Paint.Style.FILL
+	}
+	private val padStrokePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+		style = android.graphics.Paint.Style.STROKE
+	}
+	private val padRect = android.graphics.RectF()
+
 	override fun onDraw(canvas: Canvas)
 	{
 		super.onDraw(canvas)
-		if(pointerTouches.values.find { !it.lifted } == null)
+		val w = (width - paddingLeft - paddingRight).toFloat()
+		val h = (height - paddingTop - paddingBottom).toFloat()
+		if(w <= 4f || h <= 4f)
 			return
-		val drawable = if(state.buttons and ControllerState.BUTTON_TOUCHPAD != 0U) drawablePressed else drawableIdle
-		drawable?.setBounds(paddingLeft, paddingTop, width - paddingRight, height - paddingBottom)
-		drawable?.draw(canvas)
+
+		val hasActiveTouch = pointerTouches.values.any { !it.lifted }
+		val isClicked = (state.buttons and ControllerState.BUTTON_TOUCHPAD) != 0U
+		val strokeW = (kotlin.math.min(w, h) * 0.03f).coerceIn(1.5f, 3.2f)
+		val inset = strokeW * 0.75f
+		padRect.set(paddingLeft + inset, paddingTop + inset, width - paddingRight - inset, height - paddingBottom - inset)
+		val corner = kotlin.math.min(w, h) * 0.18f
+
+		padFillPaint.color = when
+		{
+			isClicked -> 0x7A2997FF
+			hasActiveTouch -> 0x5C1B3458
+			else -> 0x480E1624
+		}
+		canvas.drawRoundRect(padRect, corner, corner, padFillPaint)
+
+		padStrokePaint.strokeWidth = strokeW
+		padStrokePaint.color = when
+		{
+			isClicked -> 0xFF66B8FF.toInt()
+			hasActiveTouch -> 0xCC339DFF.toInt()
+			else -> 0x55FFFFFF
+		}
+		canvas.drawRoundRect(padRect, corner, corner, padStrokePaint)
+
+		// Subtle DualSense micro-dot grid in center
+		padFillPaint.color = if(isClicked || hasActiveTouch) 0x88FFFFFF.toInt() else 0x33FFFFFF
+		val dotR = (kotlin.math.min(w, h) * 0.022f).coerceIn(1.2f, 2.6f)
+		val cols = 7
+		val rows = 3
+		val spanX = w * 0.44f
+		val spanY = h * 0.34f
+		val startX = paddingLeft + (w - spanX) * 0.5f
+		val startY = paddingTop + (h - spanY) * 0.5f
+		for(r in 0 until rows)
+		{
+			for(c in 0 until cols)
+			{
+				val dx = startX + spanX * (c.toFloat() / (cols - 1))
+				val dy = startY + spanY * (r.toFloat() / (rows - 1))
+				canvas.drawCircle(dx, dy, dotR, padFillPaint)
+			}
+		}
 	}
 
 	private fun touchX(event: MotionEvent, index: Int): UShort

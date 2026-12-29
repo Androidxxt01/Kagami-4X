@@ -2,27 +2,35 @@
 
 package com.metallic.chiaki.touchcontrols
 
-import android.os.Bundle
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.view.InputDevice
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.MotionEvent
-import android.view.InputDevice
-import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
-import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.metallic.chiaki.R
 import com.metallic.chiaki.databinding.FragmentControlsBinding
 import com.metallic.chiaki.lib.ControllerState
@@ -31,65 +39,85 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlin.math.sqrt
+import kotlin.math.roundToInt
 
-private const val MIN_SCALE = 0.5f
-private const val MAX_SCALE = 2.5f
+private const val GRID_STEP = 0.025f // 2.5% snap grid (40 columns/rows)
 
-private class ControlSelectionOverlay(context: android.content.Context) : View(context)
+/**
+ * Draws a subtle alignment grid and selection highlight while in edit mode.
+ * Does not intercept touch events so dragging any control stays smooth and direct.
+ */
+private class EditorGridOverlay(context: Context) : View(context)
 {
-	var selected: View? = null
+	var showGrid: Boolean = true
 		set(value) { field = value; invalidate() }
-	var onResize: ((View, Float, Float, Boolean) -> Unit)? = null
-	private var resizing: View? = null
-	private var startX = 0f
-	private var startY = 0f
-	private var startWidth = 0f
-	private var startHeight = 0f
-	private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2f }
-	private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6338DFF.toInt(); style = Paint.Style.FILL }
 
-	override fun onTouchEvent(event: MotionEvent): Boolean {
-		val target = resizing ?: selected
-		if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-			val candidate = selected ?: return false
-			val rootLocation = IntArray(2); val targetLocation = IntArray(2)
-			getLocationOnScreen(rootLocation); candidate.getLocationOnScreen(targetLocation)
-			val right = (targetLocation[0] - rootLocation[0] + candidate.width).toFloat()
-			val bottom = (targetLocation[1] - rootLocation[1] + candidate.height).toFloat()
-			val touchSize = 48f * resources.displayMetrics.density
-			if (event.x !in (right - touchSize)..right || event.y !in (bottom - touchSize)..bottom) return false
-			resizing = candidate
-			startX = event.rawX; startY = event.rawY
-			startWidth = candidate.width.toFloat(); startHeight = candidate.height.toFloat()
-			(candidate.parent as? ViewGroup)?.requestDisallowInterceptTouchEvent(true)
-			return true
-		}
-		if (target == null) return false
-		when (event.actionMasked) {
-			MotionEvent.ACTION_MOVE -> onResize?.invoke(target, startWidth + event.rawX - startX, startHeight + event.rawY - startY, false)
-			MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-				onResize?.invoke(target, target.width.toFloat(), target.height.toFloat(), true)
-				(target.parent as? ViewGroup)?.requestDisallowInterceptTouchEvent(false)
-				resizing = null
+	var selectedView: View? = null
+		set(value) { field = value; invalidate() }
+
+	var canvasPaddingLeft = 0
+	var canvasPaddingTop = 0
+	var canvasPaddingRight = 0
+	var canvasPaddingBottom = 0
+
+	private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		color = 0x22FFFFFF
+		strokeWidth = 1f
+		style = Paint.Style.STROKE
+	}
+	private val centerLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		color = 0x55339DFF
+		strokeWidth = 1.6f
+		style = Paint.Style.STROKE
+		pathEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
+	}
+	private val selectionFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		color = 0x24339DFF
+		style = Paint.Style.FILL
+	}
+	private val selectionStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		color = 0xFF339DFF.toInt()
+		strokeWidth = 2.5f * context.resources.displayMetrics.density
+		style = Paint.Style.STROKE
+	}
+	private val selRect = RectF()
+
+	override fun onDraw(canvas: Canvas)
+	{
+		super.onDraw(canvas)
+		val usableW = (width - canvasPaddingLeft - canvasPaddingRight).toFloat()
+		val usableH = (height - canvasPaddingTop - canvasPaddingBottom).toFloat()
+		if(usableW <= 1f || usableH <= 1f)
+			return
+
+		if(showGrid)
+		{
+			val steps = 20
+			for(i in 1 until steps)
+			{
+				val frac = i.toFloat() / steps
+				val x = canvasPaddingLeft + usableW * frac
+				val y = canvasPaddingTop + usableH * frac
+				val paint = if(i == steps / 2) centerLinePaint else gridPaint
+				canvas.drawLine(x, canvasPaddingTop.toFloat(), x, canvasPaddingTop + usableH, paint)
+				canvas.drawLine(canvasPaddingLeft.toFloat(), y, canvasPaddingLeft + usableW, y, paint)
 			}
 		}
-		return true
-	}
 
-	override fun onDraw(canvas: Canvas) {
-		super.onDraw(canvas)
-		val target = selected ?: return
-		if (!target.isShown || width == 0 || height == 0) return
-		val rootLocation = IntArray(2); val targetLocation = IntArray(2)
-		getLocationOnScreen(rootLocation); target.getLocationOnScreen(targetLocation)
-		val left = (targetLocation[0] - rootLocation[0]).toFloat()
-		val top = (targetLocation[1] - rootLocation[1]).toFloat()
-		val right = left + target.width; val bottom = top + target.height
-		canvas.drawRect(left, top, right, bottom, outline)
-		val handle = 24f * resources.displayMetrics.density
-		canvas.drawCircle(right - handle / 2f, bottom - handle / 2f, handle / 2f, fill)
-		canvas.drawLine(right - handle * .72f, bottom - handle * .28f, right - handle * .28f, bottom - handle * .72f, outline)
+		val sel = selectedView
+		if(sel != null && sel.visibility == VISIBLE && sel.width > 0 && sel.height > 0)
+		{
+			val pad = 4f * resources.displayMetrics.density
+			selRect.set(
+				sel.left - pad,
+				sel.top - pad,
+				sel.right + pad,
+				sel.bottom + pad
+			)
+			val corner = 12f * resources.displayMetrics.density
+			canvas.drawRoundRect(selRect, corner, corner, selectionFillPaint)
+			canvas.drawRoundRect(selRect, corner, corner, selectionStrokePaint)
+		}
 	}
 }
 
@@ -138,24 +166,58 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 {
 	private var _binding: FragmentControlsBinding? = null
 	private val binding get() = _binding!!
+
 	private val layoutStore by lazy { ControlLayoutStore(requireContext()) }
-	private val controlViews by lazy { listOf(
-		"dpad" to binding.dpadView, "cross" to binding.crossButtonView, "circle" to binding.moonButtonView,
-		"triangle" to binding.pyramidButtonView, "square" to binding.boxButtonView, "l1" to binding.l1ButtonView,
-		"l2" to binding.l2ButtonView, "r1" to binding.r1ButtonView, "r2" to binding.r2ButtonView,
-		"l3" to binding.l3ButtonView, "r3" to binding.r3ButtonView, "options" to binding.optionsButtonView,
-		"share" to binding.shareButtonView, "ps" to binding.psButtonView, "touchpad" to binding.touchpadView,
-		"left_stick" to binding.leftAnalogStickView, "right_stick" to binding.rightAnalogStickView
-	) }
 	private var profiles = mutableListOf<ControlLayoutProfile>()
-	private var activeProfile: ControlLayoutProfile? = null
-	private var editBar: LinearLayout? = null
-	private var selectedBar: LinearLayout? = null
-	private var globalOpacityControl: SeekBar? = null
-	private var selectedControlId: String? = null
-	private var selectionOverlay: ControlSelectionOverlay? = null
+	private var activeProfile: ControlLayoutProfile = ControlCatalog.defaultProfile()
+
 	private var editing = false
-	private val defaultGeometry = mutableMapOf<String, ControlLayoutItem>()
+	private var selectedControlId: String? = null
+
+	private var gridOverlay: EditorGridOverlay? = null
+	private var topEditBar: View? = null
+	private var bottomSelectedBar: View? = null
+	private var profileChipButton: TextView? = null
+	private var gridChipButton: TextView? = null
+	private var globalOpacitySeekBar: SeekBar? = null
+
+	private val controlViews: Map<String, View>
+		get() = mapOf(
+			"dpad" to binding.dpadView,
+			"cross" to binding.crossButtonView,
+			"circle" to binding.moonButtonView,
+			"triangle" to binding.pyramidButtonView,
+			"square" to binding.boxButtonView,
+			"l1" to binding.l1ButtonView,
+			"l2" to binding.l2ButtonView,
+			"r1" to binding.r1ButtonView,
+			"r2" to binding.r2ButtonView,
+			"l3" to binding.l3ButtonView,
+			"r3" to binding.r3ButtonView,
+			"options" to binding.optionsButtonView,
+			"share" to binding.shareButtonView,
+			"ps" to binding.psButtonView,
+			"touchpad" to binding.touchpadView,
+			"left_stick" to binding.leftAnalogStickView,
+			"right_stick" to binding.rightAnalogStickView
+		)
+
+	private val importLayoutLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+		if(uri != null)
+			importLayoutFromUri(uri)
+	}
+
+	private val exportLayoutLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+		if(uri != null)
+			exportLayoutToUri(uri)
+	}
+
+	private val canvasLayoutChangeListener = View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+		if(l != ol || t != ot || r != or || b != ob)
+		{
+			applyLayoutToViews()
+		}
+	}
 
 	override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
 		FragmentControlsBinding.inflate(inflater, container, false).let {
@@ -168,6 +230,63 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 	override fun onViewCreated(view: View, savedInstanceState: Bundle?)
 	{
 		super.onViewCreated(view, savedInstanceState)
+
+		configureControlVisuals()
+		wireControllerCallbacks()
+		installSafeAreaInsets(binding.controlsCanvas)
+		binding.controlsCanvas.addOnLayoutChangeListener(canvasLayoutChangeListener)
+
+		loadProfilesFromStore()
+		binding.controlsCanvas.post {
+			if(_binding != null)
+				applyLayoutToViews()
+		}
+
+		onScreenControlsEnabled?.observe(viewLifecycleOwner, Observer {
+			controlsEnabled = it
+			updateControlsVisibility(view)
+		})
+	}
+
+	override fun onResume()
+	{
+		super.onResume()
+		view?.let { updateControlsVisibility(it) }
+		if(_binding != null)
+			applyLayoutToViews()
+	}
+
+	override fun onDestroyView()
+	{
+		_binding?.controlsCanvas?.removeOnLayoutChangeListener(canvasLayoutChangeListener)
+		removeEditorChrome()
+		editing = false
+		selectedControlId = null
+		_binding = null
+		super.onDestroyView()
+	}
+
+	private fun configureControlVisuals()
+	{
+		binding.crossButtonView.buttonStyle = ButtonView.ButtonStyle.CROSS
+		binding.moonButtonView.buttonStyle = ButtonView.ButtonStyle.CIRCLE
+		binding.pyramidButtonView.buttonStyle = ButtonView.ButtonStyle.TRIANGLE
+		binding.boxButtonView.buttonStyle = ButtonView.ButtonStyle.SQUARE
+		binding.l1ButtonView.buttonStyle = ButtonView.ButtonStyle.L1
+		binding.r1ButtonView.buttonStyle = ButtonView.ButtonStyle.R1
+		binding.l2ButtonView.buttonStyle = ButtonView.ButtonStyle.L2
+		binding.r2ButtonView.buttonStyle = ButtonView.ButtonStyle.R2
+		binding.l3ButtonView.buttonStyle = ButtonView.ButtonStyle.L3
+		binding.r3ButtonView.buttonStyle = ButtonView.ButtonStyle.R3
+		binding.shareButtonView.buttonStyle = ButtonView.ButtonStyle.SHARE
+		binding.optionsButtonView.buttonStyle = ButtonView.ButtonStyle.OPTIONS
+		binding.psButtonView.buttonStyle = ButtonView.ButtonStyle.PS
+		binding.leftAnalogStickView.stickLabel = "L"
+		binding.rightAnalogStickView.stickLabel = "R"
+	}
+
+	private fun wireControllerCallbacks()
+	{
 		binding.dpadView.stateChangeCallback = this::dpadStateChanged
 		binding.crossButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_CROSS)
 		binding.moonButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_MOON)
@@ -180,443 +299,744 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		binding.optionsButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_OPTIONS)
 		binding.shareButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_SHARE)
 		binding.psButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_PS)
-		installSafeAreaInsets(view)
-		installSelectionOverlay()
-		installEditorGestures()
-		loadSavedLayout()
-
 		binding.l2ButtonView.buttonPressedCallback = { ownControllerState = ownControllerState.copy().apply { l2State = if(it) 255U else 0U } }
 		binding.r2ButtonView.buttonPressedCallback = { ownControllerState = ownControllerState.copy().apply { r2State = if(it) 255U else 0U } }
 
-		val quantizeStick = { f: Float ->
-			(Short.MAX_VALUE * f).toInt().toShort()
-		}
-
-		binding.leftAnalogStickView.stateChangedCallback = { ownControllerState = ownControllerState.copy().apply {
-			leftX = quantizeStick(it.x)
-			leftY = quantizeStick(it.y)
-		}}
-
-		binding.rightAnalogStickView.stateChangedCallback = { ownControllerState = ownControllerState.copy().apply {
-			rightX = quantizeStick(it.x)
-			rightY = quantizeStick(it.y)
-		}}
-
-		onScreenControlsEnabled?.observe(viewLifecycleOwner, Observer {
-			controlsEnabled = it
-			updateControlsVisibility(view)
-		})
-	}
-
-	override fun onResume()
-	{
-		super.onResume()
-		view?.let { updateControlsVisibility(it) }
-	}
-
-	override fun onDestroyView()
-	{
-		super.onDestroyView()
-		editBar = null
-		selectedBar = null
-		globalOpacityControl = null
-		selectionOverlay = null
-		editing = false
-		selectedControlId = null
-		_binding = null
-	}
-
-	/** Opens the layout picker/editor from the stream overlay. */
-	fun openControlLayoutEditor() {
-		if (!isAdded) return
-		openProfilePicker()
-	}
-
-	private fun openProfilePicker() {
-		val names = profiles.map { it.name }.toMutableList()
-		val options = mutableListOf("Editar perfil atual", "Criar perfil…", "Restaurar padrão")
-		options.addAll(names.map { "Usar: $it" })
-		val dialog = AlertDialog.Builder(requireContext()).setTitle("Layouts dos controles").setItems(options.toTypedArray()) { _, which ->
-			when {
-				which == 0 -> enterEditMode()
-				which == 1 -> createProfile()
-				which == 2 -> restoreDefault()
-				else -> {
-					activeProfile = profiles.getOrNull(which - 3)
-					applyLayout()
-					saveLayout()
-					if (editing) {
-						globalOpacityControl?.progress = activeProfile?.opacity ?: 75
-						selectedControlId?.let { showSelectedPanel() }
-					}
-				}
-			}
-		}.create()
-		dialog.setOnDismissListener {
-			if (editing) {
-				globalOpacityControl?.progress = activeProfile?.opacity ?: 75
-				showEditBar()
-				selectedControlId?.let { showSelectedPanel() }
-				editBar?.bringToFront()
-				selectedBar?.bringToFront()
-				binding.root.requestLayout()
+		val quantizeStick = { f: Float -> (Short.MAX_VALUE * f).toInt().toShort() }
+		binding.leftAnalogStickView.stateChangedCallback = {
+			ownControllerState = ownControllerState.copy().apply {
+				leftX = quantizeStick(it.x)
+				leftY = quantizeStick(it.y)
 			}
 		}
-		dialog.show()
+		binding.rightAnalogStickView.stateChangedCallback = {
+			ownControllerState = ownControllerState.copy().apply {
+				rightX = quantizeStick(it.x)
+				rightY = quantizeStick(it.y)
+			}
+		}
 	}
 
-	private fun loadSavedLayout() {
+	private fun installSafeAreaInsets(canvas: View)
+	{
+		ViewCompat.setOnApplyWindowInsetsListener(canvas) { v, insets ->
+			val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+			v.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom)
+			applyLayoutToViews()
+			insets
+		}
+		ViewCompat.requestApplyInsets(canvas)
+	}
+
+	private fun loadProfilesFromStore()
+	{
 		profiles = layoutStore.profiles()
-		if (profiles.none { it.name == "Padrão" }) profiles.add(ControlLayoutProfile("Padrão"))
-		activeProfile = profiles.firstOrNull { it.name == layoutStore.activeName() } ?: profiles.first { it.name == "Padrão" }
-		view?.post {
-			if (_binding == null) return@post
-			controlViews.forEach { (key, control) -> defaultGeometry[key] = ControlLayoutItem(
-				((rootX(control) - binding.root.paddingLeft) / usableWidth()).coerceIn(0f, 1f),
-				((rootY(control) - binding.root.paddingTop) / usableHeight()).coerceIn(0f, 1f),
-				(control.width.toFloat() / usableWidth()).coerceIn(.02f, 1f), (control.height.toFloat() / usableHeight()).coerceIn(.02f, 1f)) }
-			val default = profiles.first { it.name == "Padrão" }
-			if (default.items.isEmpty()) default.items.putAll(defaultGeometry)
-			profiles.forEach { profile ->
-				controlViews.forEach { (key, _) ->
-					val saved = profile.items[key] ?: defaultGeometry[key]?.copy()?.also { profile.items[key] = it }
-					if (saved != null) normalizeSavedGeometry(key, saved)
-				}
-			}
-			applyLayout()
-			layoutStore.save(profiles, activeProfile?.name ?: "Padrão")
+		if(profiles.none { it.name == "Padrão" })
+			profiles.add(0, ControlCatalog.defaultProfile())
+		val desired = layoutStore.activeName()
+		activeProfile = (profiles.firstOrNull { it.name == desired } ?: profiles.first()).ensureComplete()
+	}
+
+	private fun persistProfiles()
+	{
+		layoutStore.save(profiles, activeProfile.name)
+	}
+
+	/**
+	 * Deterministic, drift-free layout pass: computes exact pixel size and position
+	 * from normalized (cx, cy, scale) without ever mutating saved coordinates.
+	 */
+	private fun applyLayoutToViews()
+	{
+		val b = _binding ?: return
+		val canvas = b.controlsCanvas
+		val totalW = canvas.width
+		val totalH = canvas.height
+		if(totalW <= 0 || totalH <= 0)
+			return
+
+		val padL = canvas.paddingLeft
+		val padT = canvas.paddingTop
+		val padR = canvas.paddingRight
+		val padB = canvas.paddingBottom
+		val usableW = (totalW - padL - padR).coerceAtLeast(1)
+		val usableH = (totalH - padT - padB).coerceAtLeast(1)
+		val density = resources.displayMetrics.density
+
+		// Fit base dp sizes proportionally on very compact screens so buttons never collide
+		val screenScale = (minOf(usableW / (760f * density), usableH / (380f * density))).coerceIn(0.75f, 1.25f)
+
+		val profile = activeProfile.ensureComplete()
+		val views = controlViews
+
+		for(spec in ControlCatalog.all)
+		{
+			val control = views[spec.id] ?: continue
+			val item = profile.items[spec.id] ?: continue
+			item.sanitize()
+
+			control.visibility = if(item.visible) View.VISIBLE else View.GONE
+			control.alpha = (profile.opacity / 100f) * (item.opacity / 100f)
+
+			val wPx = (spec.baseWidthDp * density * screenScale * item.scale).roundToInt().coerceIn(dp(24), usableW)
+			val hPx = (spec.baseHeightDp * density * screenScale * item.scale).roundToInt().coerceIn(dp(24), usableH)
+
+			val rawLeft = (padL + item.cx * usableW - wPx * 0.5f).roundToInt()
+			val rawTop = (padT + item.cy * usableH - hPx * 0.5f).roundToInt()
+			val clampedLeft = rawLeft.coerceIn(padL, (padL + usableW - wPx).coerceAtLeast(padL))
+			val clampedTop = rawTop.coerceIn(padT, (padT + usableH - hPx).coerceAtLeast(padT))
+
+			val lp = (control.layoutParams as? FrameLayout.LayoutParams)
+				?: FrameLayout.LayoutParams(wPx, hPx)
+			lp.width = wPx
+			lp.height = hPx
+			lp.gravity = Gravity.TOP or Gravity.START
+			lp.leftMargin = clampedLeft - padL
+			lp.topMargin = clampedTop - padT
+			control.translationX = 0f
+			control.translationY = 0f
+			control.layoutParams = lp
+		}
+
+		gridOverlay?.apply {
+			canvasPaddingLeft = padL
+			canvasPaddingTop = padT
+			canvasPaddingRight = padR
+			canvasPaddingBottom = padB
+			showGrid = editing && activeProfile.snapToGrid
+			selectedView = selectedControlId?.let { views[it] }
+			invalidate()
 		}
 	}
 
-	private fun createProfile() {
-		val input = EditText(requireContext()).apply { hint = "Nome do perfil" }
-		AlertDialog.Builder(requireContext()).setTitle("Novo layout").setView(input)
-			.setNegativeButton("Cancelar", null).setPositiveButton("Criar") { _, _ ->
-				val name = input.text.toString().trim().ifBlank { "Layout ${profiles.size + 1}" }
-				val base = activeProfile ?: ControlLayoutProfile("Padrão")
-				activeProfile = ControlLayoutProfile(name, base.opacity, base.items.mapValues { it.value.copy() }.toMutableMap())
-				profiles.removeAll { it.name == name }; profiles.add(activeProfile!!); saveLayout(); enterEditMode()
-			}.show()
+	/** Opens the layout manager/editor from the stream overlay. */
+	fun openControlLayoutEditor()
+	{
+		if(!isAdded)
+			return
+		openProfileManagerDialog()
 	}
 
-	private fun restoreDefault() {
-		val default = profiles.firstOrNull { it.name == "Padrão" } ?: ControlLayoutProfile("Padrão").also { profiles.add(it) }
-		default.items.clear(); default.items.putAll(defaultGeometry.mapValues { it.value.copy(opacity = 100) }); default.opacity = 75
-		activeProfile = default; applyLayout(); saveLayout(); Toast.makeText(requireContext(), "Layout padrão restaurado", Toast.LENGTH_SHORT).show()
-		selectedControlId?.let { key -> controlViews.firstOrNull { it.first == key }?.let { selectControl(key, it.second) } }
-	}
-
-	fun enterEditMode() {
-		if (editing || _binding == null) return
-		if (binding.root.width == 0 || binding.root.height == 0) {
-			binding.root.post { enterEditMode() }
+	fun enterEditMode()
+	{
+		if(editing || _binding == null)
+			return
+		if(binding.controlsCanvas.width == 0 || binding.controlsCanvas.height == 0)
+		{
+			binding.controlsCanvas.post { enterEditMode() }
 			return
 		}
+
 		editing = true
-		selectionOverlay?.visibility = View.VISIBLE
-		Toast.makeText(requireContext(), "Arraste os controles; redimensione pelo canto inferior direito.", Toast.LENGTH_LONG).show()
-		controlViews.forEach { (key, control) ->
+		selectedControlId = null
+
+		installEditorChrome()
+		installDragListeners()
+		applyLayoutToViews()
+
+		Toast.makeText(requireContext(), R.string.touch_editor_hint, Toast.LENGTH_SHORT).show()
+	}
+
+	private fun exitEditMode()
+	{
+		persistProfiles()
+		editing = false
+		selectedControlId = null
+		controlViews.values.forEach { it.setOnTouchListener(null) }
+		removeEditorChrome()
+		applyLayoutToViews()
+		if(activity is com.metallic.chiaki.settings.TouchControlsEditorActivity)
+		{
+			activity?.finish()
+		}
+	}
+
+	private fun installDragListeners()
+	{
+		val views = controlViews
+		for((id, control) in views)
+		{
 			control.setOnTouchListener { target, event ->
-				if (!editing) return@setOnTouchListener false
-				when (event.actionMasked) {
-					MotionEvent.ACTION_DOWN -> {
-						(target.parent as? ViewGroup)?.requestDisallowInterceptTouchEvent(true)
-						selectControl(key, target)
-						val handleSize = dp(48).toFloat()
-						val resize = event.x >= target.width - handleSize && event.y >= target.height - handleSize
-						target.setTag(R.id.virtual_control_edit_touch, floatArrayOf(event.rawX, event.rawY, rootX(target), rootY(target), target.width.toFloat(), target.height.toFloat(), if (resize) 1f else 0f))
+				if(!editing)
+					return@setOnTouchListener false
+
+				val canvas = binding.controlsCanvas
+				val usableW = (canvas.width - canvas.paddingLeft - canvas.paddingRight).coerceAtLeast(1).toFloat()
+				val usableH = (canvas.height - canvas.paddingTop - canvas.paddingBottom).coerceAtLeast(1).toFloat()
+
+				when(event.actionMasked)
+				{
+					MotionEvent.ACTION_DOWN ->
+					{
+						selectControl(id)
+						val item = activeProfile.items[id] ?: return@setOnTouchListener true
+						target.setTag(
+							R.id.virtual_control_edit_touch,
+							floatArrayOf(event.rawX, event.rawY, item.cx, item.cy)
+						)
 						true
 					}
-					MotionEvent.ACTION_MOVE -> {
-						val data = target.getTag(R.id.virtual_control_edit_touch) as? FloatArray ?: return@setOnTouchListener true
-						val dx = event.rawX - data[0]; val dy = event.rawY - data[1]
-						if (data[6] == 1f) {
-							resizeControl(key, target, data[4] + dx, data[5] + dy)
-						} else {
-							setRootPosition(target, (data[2] + dx).coerceIn(binding.root.paddingLeft.toFloat(), (binding.root.width - binding.root.paddingRight - target.width).toFloat().coerceAtLeast(0f)), (data[3] + dy).coerceIn(binding.root.paddingTop.toFloat(), (binding.root.height - binding.root.paddingBottom - target.height).toFloat().coerceAtLeast(0f)))
-						}
-						selectionOverlay?.invalidate()
-						true
-					}
-					MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+					MotionEvent.ACTION_MOVE ->
+					{
 						val data = target.getTag(R.id.virtual_control_edit_touch) as? FloatArray
-						savePositions(preserveSavedSizes = data?.getOrNull(6) == 1f)
-						showSelectedPanel()
-						(target.parent as? ViewGroup)?.requestDisallowInterceptTouchEvent(false)
+							?: return@setOnTouchListener true
+						val item = activeProfile.items[id] ?: return@setOnTouchListener true
+
+						val dxNorm = (event.rawX - data[0]) / usableW
+						val dyNorm = (event.rawY - data[1]) / usableH
+						var newCx = (data[2] + dxNorm).coerceIn(0.02f, 0.98f)
+						var newCy = (data[3] + dyNorm).coerceIn(0.02f, 0.98f)
+
+						if(activeProfile.snapToGrid)
+						{
+							newCx = (newCx / GRID_STEP).roundToInt() * GRID_STEP
+							newCy = (newCy / GRID_STEP).roundToInt() * GRID_STEP
+						}
+
+						item.cx = newCx.coerceIn(0.02f, 0.98f)
+						item.cy = newCy.coerceIn(0.02f, 0.98f)
+						applyLayoutToViews()
+						true
+					}
+					MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+					{
+						persistProfiles()
 						true
 					}
 					else -> true
 				}
 			}
-			control.alpha = (activeProfile?.opacity ?: 75) / 100f * ((activeProfile?.items?.get(key)?.opacity ?: 100) / 100f)
 		}
-		showEditBar()
-	}
 
-	private fun showEditBar() {
-		if (editBar != null) return
-		val bar = LinearLayout(requireContext()).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(4), dp(8), dp(4)); setBackgroundColor(0xCC202020.toInt()); gravity = android.view.Gravity.CENTER_VERTICAL }
-		val profileButton = Button(requireContext()).apply { text = getString(R.string.touch_editor_profiles); setOnClickListener { openProfilePicker() } }
-		val opacity = SeekBar(requireContext()).apply { max = 100; progress = activeProfile?.opacity ?: 75; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
-			override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { activeProfile?.opacity = value.coerceAtLeast(10); controlViews.forEach { (key, control) -> control.alpha = (activeProfile?.opacity ?: 75) / 100f * ((activeProfile?.items?.get(key)?.opacity ?: 100) / 100f) } }
-			override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-			override fun onStopTrackingTouch(seekBar: SeekBar?) { saveLayout() }
-		}) }
-		globalOpacityControl = opacity
-		val restore = Button(requireContext()).apply { text = getString(R.string.touch_editor_default); setOnClickListener { restoreDefault() } }
-		val done = Button(requireContext()).apply {
-			text = getString(R.string.touch_editor_done)
-			setOnClickListener {
-				savePositions()
-				editing = false
-				selectedControlId = null
-				selectionOverlay?.selected = null
-				selectionOverlay?.visibility = View.GONE
-				selectedBar?.let { (binding.root as ViewGroup).removeView(it) }
-				selectedBar = null
-				controlViews.forEach { it.second.setOnTouchListener(null) }
-				(binding.root as ViewGroup).removeView(bar)
-				editBar = null
-				if (activity is com.metallic.chiaki.settings.TouchControlsEditorActivity) {
-					activity?.finish()
-				}
+		// Tap empty background to clear selection
+		binding.controlsBackgroundView.setOnTouchListener { _, event ->
+			if(editing && event.actionMasked == MotionEvent.ACTION_DOWN)
+			{
+				selectControl(null)
 			}
-		}
-		bar.addView(profileButton); bar.addView(opacity, LinearLayout.LayoutParams(dp(130), dp(48))); bar.addView(restore); bar.addView(done)
-		val lp = ConstraintLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topToTop = ConstraintLayout.LayoutParams.PARENT_ID; startToStart = ConstraintLayout.LayoutParams.PARENT_ID; endToEnd = ConstraintLayout.LayoutParams.PARENT_ID; topMargin = dp(12) }
-		(binding.root as ViewGroup).addView(bar, lp); editBar = bar
-	}
-
-	private fun showSelectedPanel() {
-		selectedBar?.let { (binding.root as ViewGroup).removeView(it) }
-		val key = selectedControlId ?: return
-		val profile = activeProfile ?: return
-		val item = profile.items[key] ?: return
-		val panel = LinearLayout(requireContext()).apply {
-			orientation = LinearLayout.HORIZONTAL
-			gravity = android.view.Gravity.CENTER_VERTICAL
-			setPadding(dp(8), dp(4), dp(8), dp(4))
-			setBackgroundColor(0xCC202020.toInt())
-		}
-		panel.addView(TextView(requireContext()).apply { text = getString(R.string.touch_editor_selected, key); setTextColor(Color.WHITE) })
-		val defaultItem = defaultGeometry[key] ?: item
-		val scaleProgress = scaleFor(key, item).let { ((it - MIN_SCALE) / (maxScaleFor(key) - MIN_SCALE).coerceAtLeast(.01f) * 100).toInt().coerceIn(0, 100) }
-		val sizeControl = SeekBar(requireContext()).apply {
-			max = 100; progress = scaleProgress
-			contentDescription = getString(R.string.touch_editor_size)
-			setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-				override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
-					if (!fromUser) return
-					val scale = MIN_SCALE + (maxScaleFor(key) - MIN_SCALE).coerceAtLeast(.01f) * value / 100f
-					setScale(key, item, defaultItem, scale)
-					applyLayout(); saveLayout(); selectionOverlay?.invalidate()
-				}
-				override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-				override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-			})
-		}
-		panel.addView(TextView(requireContext()).apply { text = getString(R.string.touch_editor_size) })
-		panel.addView(sizeControl, LinearLayout.LayoutParams(dp(150), dp(48)))
-		val opacityControl = SeekBar(requireContext()).apply {
-			max = 90; progress = item.opacity - 10
-			contentDescription = getString(R.string.touch_editor_button_opacity)
-			setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-				override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
-					if (!fromUser) return
-					item.opacity = value + 10
-					applyLayout(); saveLayout()
-				}
-				override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-				override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-			})
-		}
-		panel.addView(TextView(requireContext()).apply { text = getString(R.string.touch_editor_button_opacity) })
-		panel.addView(opacityControl, LinearLayout.LayoutParams(dp(120), dp(48)))
-		panel.addView(Button(requireContext()).apply {
-			text = getString(R.string.touch_editor_reset_button)
-			setOnClickListener {
-				defaultGeometry[key]?.copy()?.let { profile.items[key] = it }
-				applyLayout(); saveLayout(); selectControl(key, controlViews.first { it.first == key }.second)
-			}
-		})
-		val lp = ConstraintLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-			topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-			startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-			endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-			topMargin = dp(64)
-		}
-		(binding.root as ViewGroup).addView(panel, lp)
-		selectedBar = panel
-	}
-
-	private fun applyLayout() {
-		if (_binding == null) return
-		val profile = activeProfile ?: return
-		if (binding.root.width == 0 || binding.root.height == 0) { binding.root.post { applyLayout() }; return }
-		controlViews.forEach { (key, control) ->
-			val item = profile.items[key]
-			control.alpha = profile.opacity / 100f * ((item?.opacity ?: 100) / 100f)
-			if (item == null) return@forEach
-			normalizeSavedGeometry(key, item)
-			val w = (item.width * usableWidth()).toInt().coerceIn(1, usableWidth().toInt())
-			val h = (item.height * usableHeight()).toInt().coerceIn(1, usableHeight().toInt())
-			control.layoutParams = control.layoutParams.apply { width = w; height = h }
-			control.post {
-				if (_binding == null) return@post
-				setClampedPosition(control, binding.root.paddingLeft + item.x * usableWidth(), binding.root.paddingTop + item.y * usableHeight())
-				control.alpha = profile.opacity / 100f * (item.opacity / 100f)
-				selectionOverlay?.invalidate()
-			}
+			true
 		}
 	}
 
-	private fun savePositions(preserveSavedSizes: Boolean = false) {
-		val profile = activeProfile ?: return
-		controlViews.forEach { (key, control) ->
-			val previous = profile.items[key]
-			profile.items[key] = ControlLayoutItem(
-				((rootX(control) - binding.root.paddingLeft) / usableWidth()).coerceIn(0f, 1f),
-				((rootY(control) - binding.root.paddingTop) / usableHeight()).coerceIn(0f, 1f),
-				if (preserveSavedSizes && previous != null) previous.width else (control.width.toFloat() / usableWidth()).coerceIn(.02f, 1f),
-				if (preserveSavedSizes && previous != null) previous.height else (control.height.toFloat() / usableHeight()).coerceIn(.02f, 1f), previous?.opacity ?: 100
-			)
-			normalizeSavedGeometry(key, profile.items.getValue(key))
-		}
-		saveLayout()
-	}
+	private fun installEditorChrome()
+	{
+		removeEditorChrome()
 
-	private fun normalizeSavedGeometry(key: String, item: ControlLayoutItem) {
-		val baseline = defaultGeometry[key] ?: return
-		if (baseline.width <= 0f || baseline.height <= 0f) return
-		if (hasIndependentAspect(key)) {
-			item.width = item.width.coerceIn(baseline.width * MIN_SCALE, minOf(1f, baseline.width * MAX_SCALE))
-			item.height = item.height.coerceIn(baseline.height * MIN_SCALE, minOf(1f, baseline.height * MAX_SCALE))
-		} else {
-			val scale = sqrt(((item.width / baseline.width) * (item.height / baseline.height)).coerceAtLeast(0f)).coerceIn(MIN_SCALE, maxScaleFor(key))
-			item.width = baseline.width * scale
-			item.height = baseline.height * scale
-		}
-		item.x = item.x.coerceIn(0f, (1f - item.width).coerceAtLeast(0f))
-		item.y = item.y.coerceIn(0f, (1f - item.height).coerceAtLeast(0f))
-		item.opacity = item.opacity.coerceIn(10, 100)
-	}
-
-	private fun hasIndependentAspect(key: String) = key in setOf("l1", "l2", "r1", "r2")
-	private fun maxScaleFor(key: String): Float {
-		val base = defaultGeometry[key] ?: return MAX_SCALE
-		return minOf(MAX_SCALE, 1f / base.width.coerceAtLeast(.001f), 1f / base.height.coerceAtLeast(.001f)).coerceAtLeast(MIN_SCALE)
-	}
-	private fun scaleFor(key: String, item: ControlLayoutItem): Float {
-		val base = defaultGeometry[key] ?: return 1f
-		return sqrt(((item.width / base.width) * (item.height / base.height)).coerceAtLeast(0f)).coerceIn(MIN_SCALE, maxScaleFor(key))
-	}
-	private fun setScale(key: String, item: ControlLayoutItem, base: ControlLayoutItem, scale: Float) {
-		val bounded = scale.coerceIn(MIN_SCALE, maxScaleFor(key))
-		item.width = base.width * bounded
-		item.height = base.height * bounded
-	}
-	private fun resizeControl(key: String, target: View, width: Float, height: Float) {
-		val baseline = defaultGeometry[key] ?: return
-		val profile = activeProfile ?: return
-		val item = profile.items[key] ?: return
-		val newWidth: Int
-		val newHeight: Int
-		if (hasIndependentAspect(key)) {
-			newWidth = width.toInt().coerceIn((baseline.width * usableWidth() * MIN_SCALE).toInt().coerceAtLeast(1), (baseline.width * usableWidth() * MAX_SCALE).toInt().coerceAtMost(usableWidth().toInt()))
-			newHeight = height.toInt().coerceIn((baseline.height * usableHeight() * MIN_SCALE).toInt().coerceAtLeast(1), (baseline.height * usableHeight() * MAX_SCALE).toInt().coerceAtMost(usableHeight().toInt()))
-		} else {
-			val widthScale = width / (baseline.width * usableWidth()).coerceAtLeast(1f)
-			val heightScale = height / (baseline.height * usableHeight()).coerceAtLeast(1f)
-			val scale = maxOf(widthScale, heightScale).coerceIn(MIN_SCALE, maxScaleFor(key))
-			newWidth = (baseline.width * usableWidth() * scale).toInt().coerceIn(1, usableWidth().toInt())
-			newHeight = (baseline.height * usableHeight() * scale).toInt().coerceIn(1, usableHeight().toInt())
-		}
-		target.layoutParams = target.layoutParams.apply { this.width = newWidth; this.height = newHeight }
-		item.width = newWidth / usableWidth(); item.height = newHeight / usableHeight()
-		val maxX = (binding.root.width - binding.root.paddingRight - newWidth).coerceAtLeast(binding.root.paddingLeft).toFloat()
-		val maxY = (binding.root.height - binding.root.paddingBottom - newHeight).coerceAtLeast(binding.root.paddingTop).toFloat()
-		setClampedPosition(target, rootX(target).coerceIn(binding.root.paddingLeft.toFloat(), maxX), rootY(target).coerceIn(binding.root.paddingTop.toFloat(), maxY))
-	}
-	private fun saveLayout() { activeProfile?.let { layoutStore.save(profiles, it.name) } }
-	private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-	private fun usableWidth() = (binding.root.width - binding.root.paddingLeft - binding.root.paddingRight).coerceAtLeast(1).toFloat()
-	private fun usableHeight() = (binding.root.height - binding.root.paddingTop - binding.root.paddingBottom).coerceAtLeast(1).toFloat()
-	private fun rootX(view: View): Float { val p = IntArray(2); val r = IntArray(2); view.getLocationOnScreen(p); binding.root.getLocationOnScreen(r); return (p[0] - r[0]).toFloat() }
-	private fun rootY(view: View): Float { val p = IntArray(2); val r = IntArray(2); view.getLocationOnScreen(p); binding.root.getLocationOnScreen(r); return (p[1] - r[1]).toFloat() }
-	private fun setRootPosition(view: View, x: Float, y: Float) { view.translationX += x - rootX(view); view.translationY += y - rootY(view) }
-	private fun installEditorGestures() { controlViews.forEach { (_, control) -> control.isLongClickable = true } }
-	private fun installSelectionOverlay() {
-		val overlay = ControlSelectionOverlay(requireContext()).apply {
-			visibility = View.GONE
-			isClickable = true
+		val root = binding.controlsRoot
+		val overlay = EditorGridOverlay(requireContext()).apply {
+			showGrid = activeProfile.snapToGrid
 			importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-			onResize = { target, width, height, finished ->
-				val key = controlViews.firstOrNull { it.second === target }?.first
-				if (key != null) {
-					if (finished) {
-						savePositions(preserveSavedSizes = true)
-						showSelectedPanel()
-					} else resizeControl(key, target, width, height)
+		}
+		// Place grid overlay right above background and behind controls
+		root.addView(overlay, 1, FrameLayout.LayoutParams(
+			ViewGroup.LayoutParams.MATCH_PARENT,
+			ViewGroup.LayoutParams.MATCH_PARENT
+		))
+		gridOverlay = overlay
+
+		// Floating top toolbar
+		val barContent = LinearLayout(requireContext()).apply {
+			orientation = LinearLayout.HORIZONTAL
+			gravity = Gravity.CENTER_VERTICAL
+			setPadding(dp(10), dp(6), dp(10), dp(6))
+		}
+
+		val profileBtn = makePillButton(getString(R.string.touch_editor_profile_chip, activeProfile.name)) {
+			openProfileManagerDialog()
+		}
+		profileChipButton = profileBtn
+		barContent.addView(profileBtn)
+
+		val gridBtn = makePillButton(gridButtonLabel()) {
+			activeProfile.snapToGrid = !activeProfile.snapToGrid
+			gridChipButton?.text = gridButtonLabel()
+			gridOverlay?.showGrid = activeProfile.snapToGrid
+			persistProfiles()
+		}
+		gridChipButton = gridBtn
+		barContent.addView(gridBtn, pillLayoutParams())
+
+		val visibilityBtn = makePillButton(getString(R.string.touch_editor_visibility)) {
+			openVisibilityDialog()
+		}
+		barContent.addView(visibilityBtn, pillLayoutParams())
+
+		val opacityLabel = TextView(requireContext()).apply {
+			text = getString(R.string.touch_editor_opacity_short)
+			setTextColor(0xCCDFE9F7.toInt())
+			textSize = 12f
+			setPadding(dp(8), 0, dp(4), 0)
+		}
+		barContent.addView(opacityLabel)
+
+		val opacitySeek = SeekBar(requireContext()).apply {
+			max = 90
+			progress = (activeProfile.opacity - 10).coerceIn(0, 90)
+			setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+				override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean)
+				{
+					if(!fromUser) return
+					activeProfile.opacity = (value + 10).coerceIn(10, 100)
+					applyLayoutToViews()
 				}
-				invalidate()
+				override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+				override fun onStopTrackingTouch(seekBar: SeekBar?) { persistProfiles() }
+			})
+		}
+		globalOpacitySeekBar = opacitySeek
+		barContent.addView(opacitySeek, LinearLayout.LayoutParams(dp(104), dp(36)))
+
+		val doneBtn = makePillButton(getString(R.string.touch_editor_done), accent = true) {
+			exitEditMode()
+		}
+		barContent.addView(doneBtn, pillLayoutParams())
+
+		val scroll = HorizontalScrollView(requireContext()).apply {
+			isHorizontalScrollBarEnabled = false
+			background = makeFloatingBarBackground()
+			addView(barContent)
+		}
+
+		val topLp = FrameLayout.LayoutParams(
+			ViewGroup.LayoutParams.WRAP_CONTENT,
+			ViewGroup.LayoutParams.WRAP_CONTENT,
+			Gravity.TOP or Gravity.CENTER_HORIZONTAL
+		).apply {
+			topMargin = dp(10)
+			marginStart = dp(12)
+			marginEnd = dp(12)
+		}
+		root.addView(scroll, topLp)
+		topEditBar = scroll
+	}
+
+	private fun removeEditorChrome()
+	{
+		val root = _binding?.controlsRoot ?: return
+		gridOverlay?.let { root.removeView(it) }
+		topEditBar?.let { root.removeView(it) }
+		bottomSelectedBar?.let { root.removeView(it) }
+		gridOverlay = null
+		topEditBar = null
+		bottomSelectedBar = null
+		profileChipButton = null
+		gridChipButton = null
+		globalOpacitySeekBar = null
+		_binding?.controlsBackgroundView?.setOnTouchListener(null)
+	}
+
+	private fun selectControl(id: String?)
+	{
+		selectedControlId = id
+		gridOverlay?.selectedView = id?.let { controlViews[it] }
+		rebuildSelectedBar()
+	}
+
+	private fun rebuildSelectedBar()
+	{
+		val root = _binding?.controlsRoot ?: return
+		bottomSelectedBar?.let { root.removeView(it) }
+		bottomSelectedBar = null
+
+		val id = selectedControlId ?: return
+		if(!editing)
+			return
+		val spec = ControlCatalog.byId[id] ?: return
+		val item = activeProfile.items[id] ?: return
+
+		val bar = LinearLayout(requireContext()).apply {
+			orientation = LinearLayout.HORIZONTAL
+			gravity = Gravity.CENTER_VERTICAL
+			setPadding(dp(10), dp(6), dp(10), dp(6))
+		}
+
+		val title = TextView(requireContext()).apply {
+			text = spec.displayName
+			setTextColor(0xFF66B8FF.toInt())
+			textSize = 13f
+			setTypeface(typeface, android.graphics.Typeface.BOLD)
+			setPadding(dp(4), 0, dp(8), 0)
+		}
+		bar.addView(title)
+
+		val sizeLabel = TextView(requireContext()).apply {
+			text = getString(R.string.touch_editor_size)
+			setTextColor(0xCCDFE9F7.toInt())
+			textSize = 12f
+		}
+		bar.addView(sizeLabel)
+
+		val scaleRange = CONTROL_MAX_SCALE - CONTROL_MIN_SCALE
+		val sizeSeek = SeekBar(requireContext()).apply {
+			max = 100
+			progress = (((item.scale - CONTROL_MIN_SCALE) / scaleRange) * 100f).roundToInt().coerceIn(0, 100)
+			setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+				override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean)
+				{
+					if(!fromUser) return
+					item.scale = CONTROL_MIN_SCALE + scaleRange * (value / 100f)
+					applyLayoutToViews()
+				}
+				override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+				override fun onStopTrackingTouch(seekBar: SeekBar?) { persistProfiles() }
+			})
+		}
+		bar.addView(sizeSeek, LinearLayout.LayoutParams(dp(110), dp(36)))
+
+		val opacityLabel = TextView(requireContext()).apply {
+			text = getString(R.string.touch_editor_button_opacity)
+			setTextColor(0xCCDFE9F7.toInt())
+			textSize = 12f
+		}
+		bar.addView(opacityLabel)
+
+		val opacitySeek = SeekBar(requireContext()).apply {
+			max = 90
+			progress = (item.opacity - 10).coerceIn(0, 90)
+			setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+				override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean)
+				{
+					if(!fromUser) return
+					item.opacity = (value + 10).coerceIn(10, 100)
+					applyLayoutToViews()
+				}
+				override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+				override fun onStopTrackingTouch(seekBar: SeekBar?) { persistProfiles() }
+			})
+		}
+		bar.addView(opacitySeek, LinearLayout.LayoutParams(dp(96), dp(36)))
+
+		val hideBtn = makePillButton(getString(R.string.touch_editor_hide_button)) {
+			item.visible = false
+			persistProfiles()
+			selectControl(null)
+			applyLayoutToViews()
+		}
+		bar.addView(hideBtn, pillLayoutParams())
+
+		val resetBtn = makePillButton(getString(R.string.touch_editor_reset_button)) {
+			activeProfile.items[id] = ControlLayoutItem(spec.defaultCx, spec.defaultCy, 1.0f, 100, true)
+			persistProfiles()
+			applyLayoutToViews()
+			rebuildSelectedBar()
+		}
+		bar.addView(resetBtn, pillLayoutParams())
+
+		val scroll = HorizontalScrollView(requireContext()).apply {
+			isHorizontalScrollBarEnabled = false
+			background = makeFloatingBarBackground()
+			addView(bar)
+		}
+		val bottomLp = FrameLayout.LayoutParams(
+			ViewGroup.LayoutParams.WRAP_CONTENT,
+			ViewGroup.LayoutParams.WRAP_CONTENT,
+			Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+		).apply {
+			bottomMargin = dp(10)
+			marginStart = dp(12)
+			marginEnd = dp(12)
+		}
+		root.addView(scroll, bottomLp)
+		bottomSelectedBar = scroll
+	}
+
+	private fun openVisibilityDialog()
+	{
+		val specs = ControlCatalog.all
+		val labels = specs.map { it.displayName }.toTypedArray()
+		val checked = BooleanArray(specs.size) { idx ->
+			activeProfile.items[specs[idx].id]?.visible ?: true
+		}
+
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle(R.string.touch_editor_visibility_title)
+			.setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+				val spec = specs[which]
+				activeProfile.items[spec.id]?.visible = isChecked
+				if(!isChecked && selectedControlId == spec.id)
+					selectControl(null)
+				applyLayoutToViews()
 			}
+			.setNeutralButton(R.string.touch_editor_show_all) { _, _ ->
+				activeProfile.items.values.forEach { it.visible = true }
+				persistProfiles()
+				applyLayoutToViews()
+			}
+			.setPositiveButton(android.R.string.ok) { _, _ ->
+				persistProfiles()
+				applyLayoutToViews()
+			}
+			.show()
+	}
+
+	private fun openProfileManagerDialog()
+	{
+		val actions = mutableListOf<Pair<String, () -> Unit>>()
+
+		if(!editing)
+		{
+			actions.add(getString(R.string.touch_editor_action_edit_current) to { enterEditMode() })
 		}
-		val lp = ConstraintLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
-			leftToLeft = ConstraintLayout.LayoutParams.PARENT_ID; rightToRight = ConstraintLayout.LayoutParams.PARENT_ID
-			topToTop = ConstraintLayout.LayoutParams.PARENT_ID; bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+		actions.add(getString(R.string.touch_editor_action_switch_profile, activeProfile.name) to { openSwitchProfileDialog() })
+		actions.add(getString(R.string.touch_editor_action_new_profile) to { openCreateProfileDialog() })
+		actions.add(getString(R.string.touch_editor_action_import_json) to {
+			importLayoutLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+		})
+		actions.add(getString(R.string.touch_editor_action_export_json) to {
+			val safeName = activeProfile.name.lowercase().replace(Regex("[^a-z0-9_-]+"), "_").trim('_').ifBlank { "layout" }
+			exportLayoutLauncher.launch("kagami4x_layout_${safeName}.json")
+		})
+		if(activeProfile.name != "Padrão")
+		{
+			actions.add(getString(R.string.touch_editor_action_rename_profile) to { openRenameProfileDialog() })
+			actions.add(getString(R.string.touch_editor_action_delete_profile) to { confirmDeleteActiveProfile() })
 		}
-		binding.root.addView(overlay, lp)
-		selectionOverlay = overlay
+		actions.add(getString(R.string.touch_editor_action_restore_default) to { restoreActiveToDefault() })
+
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle(getString(R.string.touch_editor_manager_title, activeProfile.name))
+			.setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+				actions[which].second.invoke()
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
 	}
-	private fun selectControl(key: String, target: View) {
-		selectedControlId = key
-		selectionOverlay?.selected = target
-		if (editing) showSelectedPanel()
+
+	private fun openSwitchProfileDialog()
+	{
+		val labels = profiles.map { p ->
+			if(p.name == activeProfile.name) "✓ ${p.name}" else p.name
+		}.toTypedArray()
+
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle(R.string.touch_editor_switch_title)
+			.setItems(labels) { _, which ->
+				activeProfile = profiles[which].ensureComplete()
+				persistProfiles()
+				refreshEditorBarState()
+				applyLayoutToViews()
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
 	}
-	private fun setClampedPosition(target: View, x: Float, y: Float) {
-		val maxX = (binding.root.width - binding.root.paddingRight - target.width).coerceAtLeast(binding.root.paddingLeft).toFloat()
-		val maxY = (binding.root.height - binding.root.paddingBottom - target.height).coerceAtLeast(binding.root.paddingTop).toFloat()
-		setRootPosition(target, x.coerceIn(binding.root.paddingLeft.toFloat(), maxX), y.coerceIn(binding.root.paddingTop.toFloat(), maxY))
-	}
-	private fun installSafeAreaInsets(root: View) {
-		ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-			val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
-			v.setPadding(bars.left, bars.top, bars.right, bars.bottom); insets
+
+	private fun openCreateProfileDialog()
+	{
+		val templates = arrayOf(
+			getString(R.string.touch_editor_template_default),
+			getString(R.string.touch_editor_template_current),
+			getString(R.string.touch_editor_template_2d_rhythm)
+		)
+		var selectedTemplate = 0
+
+		val container = LinearLayout(requireContext()).apply {
+			orientation = LinearLayout.VERTICAL
+			setPadding(dp(20), dp(12), dp(20), 0)
 		}
-		ViewCompat.requestApplyInsets(root)
+		val input = EditText(requireContext()).apply {
+			hint = getString(R.string.touch_editor_profile_name_hint)
+		}
+		container.addView(input)
+
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle(R.string.touch_editor_action_new_profile)
+			.setSingleChoiceItems(templates, 0) { _, which -> selectedTemplate = which }
+			.setView(container)
+			.setNegativeButton(android.R.string.cancel, null)
+			.setPositiveButton(R.string.touch_editor_create) { _, _ ->
+				val rawName = input.text.toString().trim().ifBlank { "Layout ${profiles.size + 1}" }
+				val uniqueName = makeUniqueProfileName(rawName)
+				val created = when(selectedTemplate)
+				{
+					1 -> activeProfile.deepCopy(uniqueName)
+					2 -> ControlCatalog.preset2DRhythm(uniqueName)
+					else -> ControlCatalog.defaultProfile(uniqueName)
+				}
+				profiles.add(created)
+				activeProfile = created
+				persistProfiles()
+				refreshEditorBarState()
+				applyLayoutToViews()
+				if(!editing)
+					enterEditMode()
+			}
+			.show()
 	}
+
+	private fun openRenameProfileDialog()
+	{
+		val input = EditText(requireContext()).apply {
+			setText(activeProfile.name)
+			setSelection(text.length)
+		}
+		val container = FrameLayout(requireContext()).apply {
+			setPadding(dp(20), dp(12), dp(20), 0)
+			addView(input)
+		}
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle(R.string.touch_editor_action_rename_profile)
+			.setView(container)
+			.setNegativeButton(android.R.string.cancel, null)
+			.setPositiveButton(android.R.string.ok) { _, _ ->
+				val newName = input.text.toString().trim()
+				if(newName.isNotEmpty() && newName != "Padrão")
+				{
+					activeProfile.name = makeUniqueProfileName(newName, exclude = activeProfile)
+					persistProfiles()
+					refreshEditorBarState()
+				}
+			}
+			.show()
+	}
+
+	private fun confirmDeleteActiveProfile()
+	{
+		val target = activeProfile
+		if(target.name == "Padrão")
+			return
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle(R.string.touch_editor_action_delete_profile)
+			.setMessage(getString(R.string.touch_editor_delete_confirm, target.name))
+			.setNegativeButton(android.R.string.cancel, null)
+			.setPositiveButton(android.R.string.ok) { _, _ ->
+				profiles.remove(target)
+				activeProfile = (profiles.firstOrNull { it.name == "Padrão" } ?: ControlCatalog.defaultProfile().also { profiles.add(0, it) }).ensureComplete()
+				persistProfiles()
+				refreshEditorBarState()
+				applyLayoutToViews()
+			}
+			.show()
+	}
+
+	private fun restoreActiveToDefault()
+	{
+		val fresh = ControlCatalog.defaultItems()
+		activeProfile.items.clear()
+		activeProfile.items.putAll(fresh)
+		activeProfile.opacity = 80
+		activeProfile.snapToGrid = true
+		persistProfiles()
+		refreshEditorBarState()
+		applyLayoutToViews()
+		Toast.makeText(requireContext(), R.string.touch_editor_restored_toast, Toast.LENGTH_SHORT).show()
+	}
+
+	private fun importLayoutFromUri(uri: Uri)
+	{
+		try
+		{
+			val content = requireContext().contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+				?: throw IllegalStateException("Cannot read file")
+			val imported = ControlLayoutStore.importProfileJson(content)
+			imported.name = makeUniqueProfileName(imported.name)
+			profiles.add(imported)
+			activeProfile = imported
+			persistProfiles()
+			refreshEditorBarState()
+			applyLayoutToViews()
+			Toast.makeText(requireContext(), getString(R.string.touch_editor_import_success, imported.name), Toast.LENGTH_LONG).show()
+		}
+		catch(e: Exception)
+		{
+			Toast.makeText(requireContext(), getString(R.string.touch_editor_import_failed, e.message ?: "JSON inválido"), Toast.LENGTH_LONG).show()
+		}
+	}
+
+	private fun exportLayoutToUri(uri: Uri)
+	{
+		try
+		{
+			val json = ControlLayoutStore.exportProfileJson(activeProfile)
+			requireContext().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
+				?: throw IllegalStateException("Cannot open file for writing")
+			Toast.makeText(requireContext(), getString(R.string.touch_editor_export_success, activeProfile.name), Toast.LENGTH_LONG).show()
+		}
+		catch(e: Exception)
+		{
+			Toast.makeText(requireContext(), getString(R.string.touch_editor_export_failed, e.message ?: "Erro"), Toast.LENGTH_LONG).show()
+		}
+	}
+
+	private fun makeUniqueProfileName(base: String, exclude: ControlLayoutProfile? = null): String
+	{
+		val clean = base.trim().ifBlank { "Layout" }
+		if(profiles.none { it !== exclude && it.name.equals(clean, ignoreCase = true) })
+			return clean
+		var suffix = 2
+		while(profiles.any { it !== exclude && it.name.equals("$clean ($suffix)", ignoreCase = true) })
+			suffix++
+		return "$clean ($suffix)"
+	}
+
+	private fun refreshEditorBarState()
+	{
+		profileChipButton?.text = getString(R.string.touch_editor_profile_chip, activeProfile.name)
+		gridChipButton?.text = gridButtonLabel()
+		globalOpacitySeekBar?.progress = (activeProfile.opacity - 10).coerceIn(0, 90)
+		gridOverlay?.showGrid = editing && activeProfile.snapToGrid
+		rebuildSelectedBar()
+	}
+
+	private fun gridButtonLabel(): String =
+		getString(if(activeProfile.snapToGrid) R.string.touch_editor_grid_on else R.string.touch_editor_grid_off)
+
+	private fun makeFloatingBarBackground(): GradientDrawable = GradientDrawable().apply {
+		cornerRadius = dp(18).toFloat()
+		setColor(0xE00C1322.toInt())
+		setStroke(dp(1), 0x55339DFF)
+	}
+
+	private fun makePillButton(label: String, accent: Boolean = false, onClick: () -> Unit): TextView =
+		TextView(requireContext()).apply {
+			text = label
+			textSize = 12.5f
+			setTextColor(Color.WHITE)
+			setTypeface(typeface, android.graphics.Typeface.BOLD)
+			gravity = Gravity.CENTER
+			setPadding(dp(12), dp(7), dp(12), dp(7))
+			background = GradientDrawable().apply {
+				cornerRadius = dp(14).toFloat()
+				setColor(if(accent) 0xFF0070D1.toInt() else 0xFF1A2538.toInt())
+				setStroke(dp(1), if(accent) 0xFF5CA8FF.toInt() else 0x44FFFFFF)
+			}
+			isClickable = true
+			isFocusable = true
+			setOnClickListener { onClick() }
+		}
+
+	private fun pillLayoutParams(): LinearLayout.LayoutParams =
+		LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+			marginStart = dp(6)
+		}
+
+	private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
 	private fun dpadStateChanged(direction: DPadView.Direction?)
 	{
 		ownControllerState = ownControllerState.copy().apply {
 			buttons = ((buttons
-						and ControllerState.BUTTON_DPAD_LEFT.inv()
-						and ControllerState.BUTTON_DPAD_RIGHT.inv()
-						and ControllerState.BUTTON_DPAD_UP.inv()
-						and ControllerState.BUTTON_DPAD_DOWN.inv())
-					or when(direction)
-					{
-						DPadView.Direction.UP -> ControllerState.BUTTON_DPAD_UP
-						DPadView.Direction.DOWN -> ControllerState.BUTTON_DPAD_DOWN
-						DPadView.Direction.LEFT -> ControllerState.BUTTON_DPAD_LEFT
-						DPadView.Direction.RIGHT -> ControllerState.BUTTON_DPAD_RIGHT
-						DPadView.Direction.LEFT_UP -> ControllerState.BUTTON_DPAD_LEFT or ControllerState.BUTTON_DPAD_UP
-						DPadView.Direction.LEFT_DOWN -> ControllerState.BUTTON_DPAD_LEFT or ControllerState.BUTTON_DPAD_DOWN
-						DPadView.Direction.RIGHT_UP -> ControllerState.BUTTON_DPAD_RIGHT or ControllerState.BUTTON_DPAD_UP
-						DPadView.Direction.RIGHT_DOWN -> ControllerState.BUTTON_DPAD_RIGHT or ControllerState.BUTTON_DPAD_DOWN
-						null -> 0U
-					})
+					and ControllerState.BUTTON_DPAD_LEFT.inv()
+					and ControllerState.BUTTON_DPAD_RIGHT.inv()
+					and ControllerState.BUTTON_DPAD_UP.inv()
+					and ControllerState.BUTTON_DPAD_DOWN.inv())
+				or when(direction)
+				{
+					DPadView.Direction.UP -> ControllerState.BUTTON_DPAD_UP
+					DPadView.Direction.DOWN -> ControllerState.BUTTON_DPAD_DOWN
+					DPadView.Direction.LEFT -> ControllerState.BUTTON_DPAD_LEFT
+					DPadView.Direction.RIGHT -> ControllerState.BUTTON_DPAD_RIGHT
+					DPadView.Direction.LEFT_UP -> ControllerState.BUTTON_DPAD_LEFT or ControllerState.BUTTON_DPAD_UP
+					DPadView.Direction.LEFT_DOWN -> ControllerState.BUTTON_DPAD_LEFT or ControllerState.BUTTON_DPAD_DOWN
+					DPadView.Direction.RIGHT_UP -> ControllerState.BUTTON_DPAD_RIGHT or ControllerState.BUTTON_DPAD_UP
+					DPadView.Direction.RIGHT_DOWN -> ControllerState.BUTTON_DPAD_RIGHT or ControllerState.BUTTON_DPAD_DOWN
+					null -> 0U
+				})
 		}
 	}
 
 	private fun buttonStateChanged(buttonMask: UInt) = { pressed: Boolean ->
 		ownControllerState = ownControllerState.copy().apply {
-			buttons =
-				if(pressed)
-					buttons or buttonMask
-				else
-					buttons and buttonMask.inv()
-
+			buttons = if(pressed) buttons or buttonMask else buttons and buttonMask.inv()
 		}
 	}
 }

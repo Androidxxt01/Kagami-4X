@@ -37,7 +37,10 @@ class TouchControlsEditorActivity : AppCompatActivity()
 		WindowCompat.setDecorFitsSystemWindows(window, false)
 		applyImmersiveMode()
 
-		val container = FrameLayout(this).apply { id = View.generateViewId() }
+		val container = FrameLayout(this).apply {
+			id = View.generateViewId()
+			setBackgroundColor(0xFF0A0F1A.toInt())
+		}
 		setContentView(container, FrameLayout.LayoutParams(
 			FrameLayout.LayoutParams.MATCH_PARENT,
 			FrameLayout.LayoutParams.MATCH_PARENT
