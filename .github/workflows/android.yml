@@ -27,7 +27,7 @@ jobs:
       ABI_MODE: ${{ inputs.abi_mode || 'arm64-v8a' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -38,18 +38,18 @@ jobs:
           ls third-party/jerasure | head
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           validate-wrappers: false
 
       - name: Cache native build and ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             android/app/.cxx
@@ -61,13 +61,13 @@ jobs:
             ${{ runner.os }}-native-
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: '1.24.3'
           cache: false
 
       - name: Cache Go modules and gomobile
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/go/pkg/mod
@@ -134,7 +134,7 @@ jobs:
           fi
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-debug-apk-${{ env.ABI_MODE }}
           path: android/app/build/outputs/apk/debug/*.apk
