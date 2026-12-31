@@ -30,6 +30,18 @@
             app:summary="@string/tailscale_auto_connect_summary"
             app:icon="@drawable/ic_vpn_tunnel"/>
 
+        <Preference
+            app:key="connection_test"
+            app:title="@string/preferences_connection_test_title"
+            app:summary="@string/preferences_connection_test_summary"
+            app:icon="@drawable/ic_stats"/>
+
+        <SwitchPreference
+            app:key="stream_keep_alive_background"
+            app:title="@string/stream_keep_alive_bg_title"
+            app:summary="@string/stream_keep_alive_bg_summary"
+            app:icon="@drawable/ic_pip"/>
+
         <SwitchPreference
             app:key="stream_ask_sleep_on_disconnect"
             app:title="@string/preferences_ask_sleep_title"
@@ -118,10 +130,28 @@
             app:summary="%s"
             app:icon="@drawable/ic_resolution"/>
 
+        <SwitchPreference
+            app:key="stream_qcom_fg_enabled"
+            app:title="@string/stream_qcom_fg_title"
+            app:summary="@string/stream_qcom_fg_summary"
+            app:icon="@drawable/ic_fps"/>
+
         <ListPreference
             app:key="stream_frame_gen_mode"
             app:title="@string/preferences_frame_gen_title"
             app:summary="%s"
+            app:icon="@drawable/ic_fps"/>
+
+        <SwitchPreference
+            app:key="stream_ambient_glow_enabled"
+            app:title="@string/stream_ambient_glow_title"
+            app:summary="@string/stream_ambient_glow_summary"
+            app:icon="@drawable/ic_display_zoom"/>
+
+        <SwitchPreference
+            app:key="stream_match_display_refresh_rate"
+            app:title="@string/stream_match_refresh_title"
+            app:summary="@string/stream_match_refresh_summary"
             app:icon="@drawable/ic_fps"/>
 
         <ListPreference
@@ -165,6 +195,12 @@
             app:title="@string/preferences_stats_overlay_enabled_title"
             app:summary="@string/preferences_stats_overlay_enabled_summary"
             app:icon="@drawable/ic_stats"/>
+
+        <SwitchPreference
+            app:key="stream_advanced_stats_hud"
+            app:title="@string/stream_advanced_hud_title"
+            app:summary="@string/stream_advanced_hud_summary"
+            app:icon="@drawable/ic_stats"/>
     </PreferenceScreen>
 
     <!-- Sub-tab 4: Controls & Gamepad -->
@@ -189,6 +225,18 @@
             app:key="physical_controller_mapping"
             app:title="@string/preferences_physical_mapping_title"
             app:icon="@drawable/ic_gamepad"/>
+
+        <Preference
+            app:key="controller_tester"
+            app:title="@string/preferences_controller_tester_title"
+            app:summary="@string/preferences_controller_tester_summary"
+            app:icon="@drawable/ic_gamepad"/>
+
+        <ListPreference
+            app:key="stream_ps_button_mode"
+            app:title="@string/stream_ps_button_mode_title"
+            app:summary="%s"
+            app:icon="@drawable/ic_console_simple"/>
 
         <SwitchPreference
             app:key="stream_gamepad_combos_enabled"
@@ -238,10 +286,22 @@
             app:summary="%s"
             app:icon="@drawable/ic_rumble"/>
 
+        <SwitchPreference
+            app:key="dualsense_bt_feedback_enabled"
+            app:title="@string/stream_dualsense_bt_title"
+            app:summary="@string/stream_dualsense_bt_summary"
+            app:icon="@drawable/ic_rumble"/>
+
         <ListPreference
             app:key="dualsense_lightbar_color"
             app:title="@string/preferences_dualsense_led_title"
             app:summary="%s"
+            app:icon="@drawable/ic_gamepad"/>
+
+        <SwitchPreference
+            app:key="dualsense_dynamic_lightbar"
+            app:title="@string/stream_dualsense_dynamic_led_title"
+            app:summary="@string/stream_dualsense_dynamic_led_summary"
             app:icon="@drawable/ic_gamepad"/>
 
         <ListPreference
@@ -262,6 +322,18 @@
             app:key="@string/preferences_audio_volume_key"
             app:title="@string/preferences_audio_volume_title"
             app:summary="%s"
+            app:icon="@drawable/ic_volume"/>
+
+        <ListPreference
+            app:key="stream_audio_output_device"
+            app:title="@string/stream_audio_output_title"
+            app:summary="%s"
+            app:icon="@drawable/ic_volume"/>
+
+        <SwitchPreference
+            app:key="stream_ps5_audio_3d"
+            app:title="@string/stream_ps5_audio_3d_title"
+            app:summary="@string/stream_ps5_audio_3d_summary"
             app:icon="@drawable/ic_volume"/>
 
         <ListPreference
@@ -295,6 +367,12 @@
             app:summary="@string/preferences_import_settings_summary"
             app:title="@string/preferences_import_settings_title"
             app:icon="@drawable/ic_import"/>
+
+        <Preference
+            app:key="diagnostics_report"
+            app:title="@string/preferences_diagnostics_report_title"
+            app:summary="@string/preferences_diagnostics_report_summary"
+            app:icon="@drawable/ic_share"/>
 
         <Preference
             app:key="logs"

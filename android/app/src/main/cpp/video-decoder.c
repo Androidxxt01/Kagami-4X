@@ -10,6 +10,7 @@
 
 #include <dlfcn.h>
 #include <string.h>
+#include <strings.h>
 
 #define INPUT_BUFFER_TIMEOUT_MS 10
 
@@ -198,11 +199,52 @@ void android_chiaki_video_decoder_set_surface(AndroidChiakiVideoDecoder *decoder
 	}
 	if(decoder->low_latency)
 	{
-		AMediaFormat_setInt32(format, "low-latency", 1);
+		bool is_hevc = chiaki_codec_is_h265(decoder->target_codec);
+		bool is_amlogic = false;
+		bool is_qualcomm = false;
+		bool is_hisilicon = false;
+		bool is_exynos = false;
+
+		typedef media_status_t (*GetNameFn)(AMediaCodec *, char **);
+		typedef void (*ReleaseNameFn)(AMediaCodec *, char *);
+		void *mndk = dlopen("libmediandk.so", RTLD_NOW | RTLD_LOCAL);
+		if(mndk)
+		{
+			GetNameFn get_name = (GetNameFn)dlsym(mndk, "AMediaCodec_getName");
+			ReleaseNameFn release_name = (ReleaseNameFn)dlsym(mndk, "AMediaCodec_releaseName");
+			char *cname = NULL;
+			if(get_name && get_name(decoder->codec, &cname) == AMEDIA_OK && cname)
+			{
+				is_amlogic = strncasecmp(cname, "c2.amlogic", 10) == 0 || strncasecmp(cname, "omx.amlogic", 11) == 0;
+				is_qualcomm = strncasecmp(cname, "c2.qti", 6) == 0 || strncasecmp(cname, "omx.qcom", 8) == 0;
+				is_hisilicon = strncasecmp(cname, "c2.hisi", 7) == 0 || strncasecmp(cname, "omx.hisi", 8) == 0;
+				is_exynos = strncasecmp(cname, "c2.exynos", 9) == 0 || strncasecmp(cname, "omx.exynos", 10) == 0;
+				CHIAKI_LOGI(decoder->log, "Video decoder component: %s (qti=%d aml=%d hisi=%d exynos=%d)",
+					cname, is_qualcomm ? 1 : 0, is_amlogic ? 1 : 0, is_hisilicon ? 1 : 0, is_exynos ? 1 : 0);
+				if(release_name)
+					release_name(decoder->codec, cname);
+			}
+			dlclose(mndk);
+		}
+
 		AMediaFormat_setInt32(format, "priority", 0);
 		AMediaFormat_setInt32(format, "operating-rate", 240);
-		AMediaFormat_setInt32(format, "vendor.qti-ext-dec-low-latency.enable", 1);
-		AMediaFormat_setInt32(format, "vendor.rtc-ext-dec-low-latency.enable", 1);
+		if(!(is_hevc && is_amlogic))
+			AMediaFormat_setInt32(format, "low-latency", 1);
+		if(is_amlogic && !is_hevc)
+			AMediaFormat_setInt32(format, "vendor.low-latency.enable", 1);
+		if(is_qualcomm)
+		{
+			AMediaFormat_setInt32(format, "vendor.qti-ext-dec-picture-order.enable", 1);
+			AMediaFormat_setInt32(format, "vendor.qti-ext-dec-low-latency.enable", 1);
+		}
+		if(is_hisilicon)
+		{
+			AMediaFormat_setInt32(format, "vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-req", 1);
+			AMediaFormat_setInt32(format, "vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-rdy", -1);
+		}
+		if(is_exynos)
+			AMediaFormat_setInt32(format, "vendor.rtc-ext-dec-low-latency.enable", 1);
 	}
 
 	media_status_t r = AMediaCodec_configure(decoder->codec, format, decoder->window, NULL, 0);

@@ -67,6 +67,13 @@ class StreamInput(val context: Context, val preferences: Preferences)
 		usbControllerState = state
 		comboHandler.post { controllerStateUpdated() }
 	}
+	val btFeedback = DualSenseBtFeedback(context)
+	private var lastPsTapMs = 0L
+
+	fun connectedGamepadNames(): List<String> = InputDevice.getDeviceIds().toList().mapNotNull { id ->
+		val d = InputDevice.getDevice(id) ?: return@mapNotNull null
+		if(PhysicalControllerMappings.isController(d)) d.name else null
+	}.take(4)
 	private val comboHandler = Handler(Looper.getMainLooper())
 	private val comboDelayMs = 65L
 	private val sensorMinDispatchIntervalMs = 8L
@@ -183,8 +190,14 @@ class StreamInput(val context: Context, val preferences: Preferences)
 			val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
 			inputManager?.registerInputDeviceListener(inputDeviceListener, comboHandler)
 			usbDriver.lightbarColor = preferences.dualsenseLightbarColor
+			usbDriver.dynamicLightbar = preferences.dualsenseDynamicLightbar
 			usbDriver.defaultAdaptiveTriggerStrength = preferences.dualsenseTriggerStrength
 			usbDriver.start()
+			btFeedback.enabled = preferences.dualsenseBtFeedbackEnabled
+			btFeedback.lightbarColor = preferences.dualsenseLightbarColor
+			btFeedback.dynamicLightbar = preferences.dualsenseDynamicLightbar
+			btFeedback.adaptiveTriggerStrength = preferences.dualsenseTriggerStrength
+			btFeedback.start()
 
 			if(preferences.motionEnabled)
 			{
@@ -205,6 +218,7 @@ class StreamInput(val context: Context, val preferences: Preferences)
 			val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
 			inputManager?.unregisterInputDeviceListener(inputDeviceListener)
 			usbDriver.stop()
+			btFeedback.stop()
 			if(preferences.motionEnabled)
 			{
 				val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -233,6 +247,7 @@ class StreamInput(val context: Context, val preferences: Preferences)
 		val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
 		inputManager?.unregisterInputDeviceListener(inputDeviceListener)
 		usbDriver.stop()
+		btFeedback.stop()
 		val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
 		sensorManager?.unregisterListener(sensorEventListener)
 		clearPhysicalInputs()
@@ -319,6 +334,27 @@ class StreamInput(val context: Context, val preferences: Preferences)
 		//Log.i("StreamSession", "key event $event")
 		if(event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP)
 			return false
+
+		if(event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && event.repeatCount == 0)
+		{
+			if(preferences.psButtonMode == "menu")
+			{
+				if(event.action == KeyEvent.ACTION_DOWN)
+					toggleSidebarCallback?.invoke()
+				return true
+			}
+			else if(event.action == KeyEvent.ACTION_DOWN)
+			{
+				val now = SystemClock.elapsedRealtime()
+				if(now - lastPsTapMs <= 350L)
+				{
+					lastPsTapMs = 0L
+					toggleSidebarCallback?.invoke()
+					return true
+				}
+				lastPsTapMs = now
+			}
+		}
 		if(isPhysicalKeyboardEvent(event))
 			return handleKeyboardKeyEvent(event)
 		val device = event.device

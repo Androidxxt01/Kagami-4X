@@ -29,14 +29,17 @@ add_library(chiaki-jni SHARED
         src/main/cpp/audio-output.cpp
         src/main/cpp/circular-fifo.hpp
         src/main/cpp/zerofg-shaders.h
-        src/main/cpp/zerofg-renderer.cpp)
+        src/main/cpp/zerofg-renderer.cpp
+        src/main/cpp/frame-extrapolate-jni.c)
 target_compile_definitions(chiaki-jni PRIVATE VK_USE_PLATFORM_ANDROID_KHR)
 target_link_libraries(chiaki-jni chiaki-lib zerofg::zerofg)
 
 find_library(ANDROID_LIB_LOG log)
 find_library(ANDROID_LIB_MEDIANDK mediandk)
 find_library(ANDROID_LIB_ANDROID android)
-target_link_libraries(chiaki-jni "${ANDROID_LIB_LOG}" "${ANDROID_LIB_MEDIANDK}" "${ANDROID_LIB_ANDROID}")
+find_library(ANDROID_LIB_EGL EGL)
+find_library(ANDROID_LIB_GLESV2 GLESv2)
+target_link_libraries(chiaki-jni "${ANDROID_LIB_LOG}" "${ANDROID_LIB_MEDIANDK}" "${ANDROID_LIB_ANDROID}" "${ANDROID_LIB_EGL}" "${ANDROID_LIB_GLESV2}")
 
 find_package (oboe REQUIRED CONFIG)
 target_link_libraries(chiaki-jni oboe::oboe)

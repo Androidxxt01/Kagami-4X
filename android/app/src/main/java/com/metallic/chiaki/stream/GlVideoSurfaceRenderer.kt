@@ -91,6 +91,25 @@ class GlVideoSurfaceRenderer(
 			}
 		"""
 
+		private const val BLIT_VERTEX_SHADER = """
+			attribute vec4 aPosition;
+			attribute vec2 aTexCoord;
+			varying vec2 vTexCoord;
+			void main() {
+				gl_Position = aPosition;
+				vTexCoord = aTexCoord;
+			}
+		"""
+
+		private const val BLIT_FRAGMENT_SHADER = """
+			precision mediump float;
+			uniform sampler2D uTexture;
+			varying vec2 vTexCoord;
+			void main() {
+				gl_FragColor = texture2D(uTexture, vTexCoord);
+			}
+		"""
+
 		private val QUAD_VERTICES = floatArrayOf(
 			-1f, -1f, 0f, 0f,
 			 1f, -1f, 1f, 0f,
@@ -131,6 +150,27 @@ class GlVideoSurfaceRenderer(
 			renderHandler?.post { drawCurrentFrameIfReady() }
 		}
 
+	@Volatile
+	var qcomFrameGenEnabled: Boolean = false
+		set(value)
+		{
+			field = value
+			if(!value)
+			{
+				renderHandler?.removeCallbacks(extrapolateRunnable)
+			}
+		}
+
+	@Volatile
+	var qcomFrameGenSupported: Boolean = false
+		private set
+
+	@Volatile
+	var gpuRendererName: String = ""
+		private set
+
+	var onQcomSupportChecked: ((supported: Boolean, gpuName: String) -> Unit)? = null
+
 	private var renderThread: HandlerThread? = null
 	private var renderHandler: Handler? = null
 
@@ -138,12 +178,24 @@ class GlVideoSurfaceRenderer(
 	private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
 	private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
 	private var program = 0
+	private var blitProgram = 0
 	private var textureId = 0
 	private var surfaceTexture: SurfaceTexture? = null
 	private var decoderSurface: Surface? = null
 	private var viewportW = 1
 	private var viewportH = 1
 	private var hasFrame = false
+
+	// Qualcomm Frame Extrapolation (GL_QCOM_frame_extrapolation) history textures & FBOs
+	private val histTex = IntArray(2)
+	private val histFbo = IntArray(2)
+	private var extrapTex = 0
+	private var qfgW = 0
+	private var qfgH = 0
+	private var histIdx = 0
+	private var histReadyCount = 0
+	private var lastRealFrameNs = 0L
+	private var emaIntervalMs = 16.67f
 
 	private var aPositionLoc = -1
 	private var aTexCoordLoc = -1
@@ -153,6 +205,8 @@ class GlVideoSurfaceRenderer(
 	private var uBrightnessLoc = -1
 	private var uContrastLoc = -1
 	private var uSaturationLoc = -1
+	private var blitPosLoc = -1
+	private var blitTexLoc = -1
 	private val texMatrix = FloatArray(16)
 	private val vertexBuffer: FloatBuffer = ByteBuffer
 		.allocateDirect(QUAD_VERTICES.size * 4)
@@ -267,6 +321,15 @@ class GlVideoSurfaceRenderer(
 			uContrastLoc = GLES20.glGetUniformLocation(program, "uContrast")
 			uSaturationLoc = GLES20.glGetUniformLocation(program, "uSaturation")
 
+			blitProgram = buildProgram(BLIT_VERTEX_SHADER, BLIT_FRAGMENT_SHADER)
+			blitPosLoc = GLES20.glGetAttribLocation(blitProgram, "aPosition")
+			blitTexLoc = GLES20.glGetAttribLocation(blitProgram, "aTexCoord")
+
+			qcomFrameGenSupported = runCatching { QualcommFrameExtrapolation.load() }.getOrDefault(false)
+			gpuRendererName = runCatching { QualcommFrameExtrapolation.getGpuRenderer() }.getOrDefault("")
+			Log.i(TAG, "GL GPU=$gpuRendererName, GL_QCOM_frame_extrapolation=$qcomFrameGenSupported")
+			onQcomSupportChecked?.invoke(qcomFrameGenSupported, gpuRendererName)
+
 			val textures = IntArray(1)
 			GLES20.glGenTextures(1, textures, 0)
 			textureId = textures[0]
@@ -294,6 +357,133 @@ class GlVideoSurfaceRenderer(
 		}
 	}
 
+	private val extrapolateRunnable = Runnable {
+		if(!qcomFrameGenEnabled || !qcomFrameGenSupported || histReadyCount < 2)
+			return@Runnable
+		if(eglDisplay == EGL14.EGL_NO_DISPLAY || eglSurface == EGL14.EGL_NO_SURFACE || extrapTex == 0)
+			return@Runnable
+		try
+		{
+			val newerIdx = histIdx
+			val olderIdx = 1 - histIdx
+			val err = QualcommFrameExtrapolation.extrapolate(histTex[olderIdx], histTex[newerIdx], extrapTex, 0.5f)
+			if(err == 0)
+			{
+				GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+				GLES20.glViewport(0, 0, viewportW, viewportH)
+				draw2dTexture(extrapTex)
+				EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+			}
+		}
+		catch(e: Exception)
+		{
+			Log.w(TAG, "QFG extrapolate failed", e)
+		}
+	}
+
+	private fun ensureQfgTargets(w: Int, h: Int): Boolean
+	{
+		val tw = w.coerceIn(64, 1920)
+		val th = h.coerceIn(64, 1080)
+		if(tw == qfgW && th == qfgH && histTex[0] != 0 && extrapTex != 0)
+			return true
+		releaseQfgTargets()
+
+		val texs = IntArray(3)
+		GLES20.glGenTextures(3, texs, 0)
+		histTex[0] = texs[0]
+		histTex[1] = texs[1]
+		extrapTex = texs[2]
+		for(t in texs)
+		{
+			GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t)
+			GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+			GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+			GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+			GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+			GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, tw, th, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+		}
+		GLES20.glGenFramebuffers(2, histFbo, 0)
+		for(i in 0..1)
+		{
+			GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, histFbo[i])
+			GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, histTex[i], 0)
+		}
+		GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+		qfgW = tw
+		qfgH = th
+		histReadyCount = 0
+		return true
+	}
+
+	private fun releaseQfgTargets()
+	{
+		renderHandler?.removeCallbacks(extrapolateRunnable)
+		if(histFbo[0] != 0 || histFbo[1] != 0)
+		{
+			GLES20.glDeleteFramebuffers(2, histFbo, 0)
+			histFbo[0] = 0
+			histFbo[1] = 0
+		}
+		val toDel = intArrayOf(histTex[0], histTex[1], extrapTex).filter { it != 0 }.toIntArray()
+		if(toDel.isNotEmpty())
+			GLES20.glDeleteTextures(toDel.size, toDel, 0)
+		histTex[0] = 0
+		histTex[1] = 0
+		extrapTex = 0
+		qfgW = 0
+		qfgH = 0
+		histReadyCount = 0
+	}
+
+	private fun draw2dTexture(texId: Int)
+	{
+		GLES20.glUseProgram(blitProgram)
+		GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+		GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+
+		vertexBuffer.position(0)
+		GLES20.glEnableVertexAttribArray(blitPosLoc)
+		GLES20.glVertexAttribPointer(blitPosLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
+
+		vertexBuffer.position(2)
+		GLES20.glEnableVertexAttribArray(blitTexLoc)
+		GLES20.glVertexAttribPointer(blitTexLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
+
+		GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+		GLES20.glDisableVertexAttribArray(blitPosLoc)
+		GLES20.glDisableVertexAttribArray(blitTexLoc)
+	}
+
+	private fun drawOesQuad(w: Int, h: Int)
+	{
+		GLES20.glViewport(0, 0, w, h)
+		GLES20.glUseProgram(program)
+
+		GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+		GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
+
+		vertexBuffer.position(0)
+		GLES20.glEnableVertexAttribArray(aPositionLoc)
+		GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
+
+		vertexBuffer.position(2)
+		GLES20.glEnableVertexAttribArray(aTexCoordLoc)
+		GLES20.glVertexAttribPointer(aTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
+
+		GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
+		GLES20.glUniform2f(uTexelSizeLoc, 1.0f / w.toFloat(), 1.0f / h.toFloat())
+		GLES20.glUniform1f(uSharpnessLoc, sharpness)
+		GLES20.glUniform1f(uBrightnessLoc, brightness)
+		GLES20.glUniform1f(uContrastLoc, contrast)
+		GLES20.glUniform1f(uSaturationLoc, saturation)
+
+		GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+		GLES20.glDisableVertexAttribArray(aPositionLoc)
+		GLES20.glDisableVertexAttribArray(aTexCoordLoc)
+	}
+
 	private fun drawCurrentFrameIfReady()
 	{
 		if(hasFrame && eglSurface != EGL14.EGL_NO_SURFACE)
@@ -311,31 +501,38 @@ class GlVideoSurfaceRenderer(
 				st.updateTexImage()
 			st.getTransformMatrix(texMatrix)
 
-			GLES20.glViewport(0, 0, viewportW, viewportH)
-			GLES20.glUseProgram(program)
+			if(updateTex && qcomFrameGenEnabled && qcomFrameGenSupported && ensureQfgTargets(viewportW, viewportH))
+			{
+				renderHandler?.removeCallbacks(extrapolateRunnable)
+				val nowNs = System.nanoTime()
+				if(lastRealFrameNs != 0L)
+				{
+					val dtMs = (nowNs - lastRealFrameNs) / 1_000_000f
+					if(dtMs in 8f..45f)
+						emaIntervalMs = emaIntervalMs * 0.85f + dtMs * 0.15f
+				}
+				lastRealFrameNs = nowNs
 
-			GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-			GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
+				histIdx = 1 - histIdx
+				GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, histFbo[histIdx])
+				drawOesQuad(qfgW, qfgH)
 
-			vertexBuffer.position(0)
-			GLES20.glEnableVertexAttribArray(aPositionLoc)
-			GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
+				GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+				GLES20.glViewport(0, 0, viewportW, viewportH)
+				draw2dTexture(histTex[histIdx])
+				EGL14.eglSwapBuffers(eglDisplay, eglSurface)
 
-			vertexBuffer.position(2)
-			GLES20.glEnableVertexAttribArray(aTexCoordLoc)
-			GLES20.glVertexAttribPointer(aTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
+				if(histReadyCount < 2) histReadyCount++
+				if(histReadyCount >= 2)
+				{
+					val halfDelayMs = (emaIntervalMs * 0.5f).toLong().coerceIn(5L, 18L)
+					renderHandler?.postDelayed(extrapolateRunnable, halfDelayMs)
+				}
+				return
+			}
 
-			GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
-			GLES20.glUniform2f(uTexelSizeLoc, 1.0f / viewportW.toFloat(), 1.0f / viewportH.toFloat())
-			GLES20.glUniform1f(uSharpnessLoc, sharpness)
-			GLES20.glUniform1f(uBrightnessLoc, brightness)
-			GLES20.glUniform1f(uContrastLoc, contrast)
-			GLES20.glUniform1f(uSaturationLoc, saturation)
-
-			GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-
-			GLES20.glDisableVertexAttribArray(aPositionLoc)
-			GLES20.glDisableVertexAttribArray(aTexCoordLoc)
+			GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+			drawOesQuad(viewportW, viewportH)
 			EGL14.eglSwapBuffers(eglDisplay, eglSurface)
 		}
 		catch(e: Exception)
@@ -347,6 +544,7 @@ class GlVideoSurfaceRenderer(
 	private fun releaseGl()
 	{
 		hasFrame = false
+		renderHandler?.removeCallbacks(extrapolateRunnable)
 		if(decoderSurface != null)
 		{
 			onDecoderSurfaceChanged(null)
@@ -361,11 +559,17 @@ class GlVideoSurfaceRenderer(
 
 		if(eglDisplay != EGL14.EGL_NO_DISPLAY)
 		{
+			releaseQfgTargets()
 			EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
 			if(program != 0)
 			{
 				GLES20.glDeleteProgram(program)
 				program = 0
+			}
+			if(blitProgram != 0)
+			{
+				GLES20.glDeleteProgram(blitProgram)
+				blitProgram = 0
 			}
 			if(textureId != 0)
 			{

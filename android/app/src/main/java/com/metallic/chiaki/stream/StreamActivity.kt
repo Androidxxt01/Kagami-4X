@@ -296,16 +296,75 @@ class StreamActivity : AppCompatActivity()
 			adjustStreamViewAspect()
 		}
 
+		binding.ambientGlowView.videoArea = binding.aspectRatioLayout
+		binding.ambientGlowView.glowEnabled = viewModel.preferences.ambientGlowEnabled
+		binding.ambientGlowSwitch.isChecked = viewModel.preferences.ambientGlowEnabled
+		binding.ambientGlowSwitch.setOnCheckedChangeListener { _, isChecked ->
+			viewModel.preferences.ambientGlowEnabled = isChecked
+			binding.ambientGlowView.glowEnabled = isChecked
+		}
+
+		binding.qcomFgSwitch.isChecked = viewModel.preferences.qualcommFrameGenEnabled
+		binding.qcomFgSwitch.setOnCheckedChangeListener { _, isChecked ->
+			viewModel.preferences.qualcommFrameGenEnabled = isChecked
+			glVideoRenderer?.qcomFrameGenEnabled = isChecked
+			applyDisplayRefreshRate()
+		}
+
+		binding.ps5Audio3dSwitch.isVisible = connectInfo.ps5
+		binding.ps5Audio3dSwitch.isChecked = viewModel.preferences.ps5Audio3dEnabled
+		binding.ps5Audio3dSwitch.setOnCheckedChangeListener { _, isChecked ->
+			viewModel.preferences.ps5Audio3dEnabled = isChecked
+			viewModel.session.activeSession?.reconnectAudio()
+		}
+
+		updateConnectedPadsLabel()
+		applyDisplayRefreshRate()
+
 		viewModel.session.state.observe(this, Observer { this.stateChanged(it) })
 		adjustStreamViewAspect()
 
 		if(viewModel.preferences.rumbleEnabled)
 		{
-			val controller = RumbleController(this, viewModel.preferences.rumbleIntensity / 100.0f, viewModel.input.usbDriver)
+			val controller = RumbleController(
+				this,
+				viewModel.preferences.rumbleIntensity / 100.0f,
+				viewModel.input.usbDriver,
+				viewModel.input.btFeedback
+			)
 			rumbleController = controller
 			viewModel.session.rumbleState.observe(this, Observer {
 				controller.rumble(it.left, it.right)
 			})
+		}
+	}
+
+	private fun updateConnectedPadsLabel()
+	{
+		val pads = viewModel.input.connectedGamepadNames()
+		val txt = if(pads.isEmpty())
+			getString(R.string.stream_connected_pads_none)
+		else
+			pads.mapIndexed { i, n -> "P${i + 1}: $n" }.joinToString(", ")
+		binding.connectedPadsText.text = getString(R.string.stream_connected_pads_label, txt)
+	}
+
+	private fun applyDisplayRefreshRate()
+	{
+		if(!viewModel.preferences.matchDisplayRefreshRate)
+			return
+		val wantHighRefresh = viewModel.preferences.qualcommFrameGenEnabled || viewModel.preferences.frameGenerationMode >= 2
+		val targetHz = if(wantHighRefresh) 120f else 60f
+		runCatching {
+			val disp = if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+			val modes = disp?.supportedModes ?: return
+			val best = modes.minByOrNull { kotlin.math.abs(it.refreshRate - targetHz) } ?: return
+			val attrs = window.attributes
+			if(attrs.preferredDisplayModeId != best.modeId)
+			{
+				attrs.preferredDisplayModeId = best.modeId
+				window.attributes = attrs
+			}
 		}
 	}
 
@@ -796,6 +855,17 @@ class StreamActivity : AppCompatActivity()
 		renderer.brightness = viewModel.preferences.videoBrightness / 100.0f
 		renderer.contrast = viewModel.preferences.videoContrast / 100.0f
 		renderer.saturation = viewModel.preferences.videoSaturation / 100.0f
+		renderer.qcomFrameGenEnabled = viewModel.preferences.qualcommFrameGenEnabled
+		renderer.onQcomSupportChecked = { supported, _ ->
+			runOnUiThread {
+				binding.qcomFgSwitch.isEnabled = supported
+				if(!supported && binding.qcomFgSwitch.isChecked)
+				{
+					binding.qcomFgSwitch.isChecked = false
+					viewModel.preferences.qualcommFrameGenEnabled = false
+				}
+			}
+		}
 		renderer.attach()
 		glVideoRenderer = renderer
 	}
@@ -988,9 +1058,12 @@ class StreamActivity : AppCompatActivity()
 	override fun onResume()
 	{
 		super.onResume()
+		StreamBackgroundService.stop(this)
 		activityResumed = true
 		hideSystemUI()
 		applySpecialControlsVisibilityMode()
+		updateConnectedPadsLabel()
+		AudioRoutingHelper.applyOutputRoute(this, viewModel.preferences.audioOutputDevice)
 		rumbleController?.setIntensity(viewModel.preferences.rumbleIntensity / 100.0f)
 		viewModel.session.setAudioVolume(viewModel.preferences.audioVolume / 100.0f)
 		viewModel.session.resume()
@@ -1003,6 +1076,8 @@ class StreamActivity : AppCompatActivity()
 		val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
 		if(inPip)
 			return
+		val keepAlive = !isFinishing && viewModel.preferences.keepAliveInBackground &&
+			viewModel.session.state.value == StreamStateConnected
 		activityResumed = false
 		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
 		uiVisibilityHandler.removeCallbacks(statsPollRunnable)
@@ -1010,7 +1085,14 @@ class StreamActivity : AppCompatActivity()
 		micStreamer?.stop()
 		updateMicButtonUi(false)
 		rumbleController?.cancel()
-		viewModel.session.pause()
+		if(keepAlive)
+		{
+			StreamBackgroundService.start(this)
+		}
+		else
+		{
+			viewModel.session.pause()
+		}
 	}
 
 	override fun onStop()
@@ -1018,6 +1100,8 @@ class StreamActivity : AppCompatActivity()
 		super.onStop()
 		if(activityResumed)
 		{
+			val keepAlive = !isFinishing && viewModel.preferences.keepAliveInBackground &&
+				viewModel.session.state.value == StreamStateConnected
 			activityResumed = false
 			uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
 			uiVisibilityHandler.removeCallbacks(statsPollRunnable)
@@ -1025,17 +1109,22 @@ class StreamActivity : AppCompatActivity()
 			micStreamer?.stop()
 			updateMicButtonUi(false)
 			rumbleController?.cancel()
-			viewModel.session.pause()
+			if(keepAlive)
+				StreamBackgroundService.start(this)
+			else
+				viewModel.session.pause()
 		}
 	}
 
 	override fun onDestroy()
 	{
 		super.onDestroy()
+		StreamBackgroundService.stop(this)
 		activityResumed = false
 		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
 		uiVisibilityHandler.removeCallbacks(statsPollRunnable)
 		micStreamer?.stop()
+		binding.ambientGlowView.release()
 		zeroFgRenderer?.detach()
 		zeroFgRenderer = null
 		glVideoRenderer?.detach()
@@ -1085,7 +1174,7 @@ class StreamActivity : AppCompatActivity()
 				lastStats = stats
 				lastStatsTimeMs = now
 			}
-			binding.statsOverlayTextView.text = getString(
+			val baseLine = getString(
 				R.string.stream_stats_format,
 				profile.width,
 				profile.height,
@@ -1094,6 +1183,24 @@ class StreamActivity : AppCompatActivity()
 				mbps,
 				stats?.framesLost ?: 0L
 			)
+			binding.statsOverlayTextView.text = if(viewModel.preferences.advancedStatsHud)
+			{
+				val backendTag = when
+				{
+					zeroFgRenderer != null && viewModel.preferences.frameGenerationMode >= 2 -> "VK+ZFG${viewModel.preferences.frameGenerationMode}x"
+					zeroFgRenderer != null -> "Vulkan"
+					glVideoRenderer?.qcomFrameGenEnabled == true && glVideoRenderer?.qcomFrameGenSupported == true -> "GL+QFG"
+					glVideoRenderer != null -> "OpenGL"
+					else -> "Direct"
+				}
+				val recov = stats?.framesRecovered ?: 0L
+				val pads = viewModel.input.connectedGamepadNames().size
+				"$baseLine\n$backendTag • recov:$recov • pads:$pads"
+			}
+			else
+			{
+				baseLine
+			}
 			uiVisibilityHandler.postDelayed(this, STATS_POLL_INTERVAL_MS)
 		}
 	}

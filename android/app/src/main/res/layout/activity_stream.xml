@@ -10,6 +10,12 @@
     tools:context=".stream.StreamActivity"
     android:keepScreenOn="true">
 
+    <com.metallic.chiaki.stream.AmbientGlowView
+        android:id="@+id/ambientGlowView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <com.metallic.chiaki.stream.AspectRatioFrameLayout
         android:id="@+id/aspectRatioLayout"
         android:layout_width="match_parent"
@@ -474,6 +480,24 @@
                         android:textColor="#99FFFFFF"
                         android:textSize="10sp" />
 
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/qcomFgSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/stream_qcom_fg_title"
+                        android:textSize="11sp"
+                        android:textColor="@color/stream_text" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/ambientGlowSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/stream_ambient_glow_title"
+                        android:textSize="11sp"
+                        android:textColor="@color/stream_text" />
+
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -769,6 +793,14 @@
                         app:cornerRadius="12dp"
                         app:strokeColor="@color/ps_outline"
                         app:strokeWidth="1dp" />
+
+                    <TextView
+                        android:id="@+id/connectedPadsText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:textColor="#B3FFFFFF"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <!-- Sub-panel: Audio & Microphone -->
@@ -821,6 +853,15 @@
                         android:layout_height="wrap_content"
                         android:max="150"
                         android:progress="100" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/ps5Audio3dSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/stream_ps5_audio_3d_title"
+                        android:textSize="12sp"
+                        android:textColor="@color/stream_text" />
 
                     <View
                         android:layout_width="match_parent"

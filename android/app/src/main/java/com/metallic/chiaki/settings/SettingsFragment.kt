@@ -34,6 +34,14 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 		"stream_ask_sleep_on_disconnect" -> preferences.askSleepOnDisconnect
 		"stream_mic_push_to_talk" -> preferences.micPushToTalk
 		"tailscale_auto_connect" -> preferences.tailscaleAutoConnect
+		"stream_qcom_fg_enabled" -> preferences.qualcommFrameGenEnabled
+		"stream_ambient_glow_enabled" -> preferences.ambientGlowEnabled
+		"stream_advanced_stats_hud" -> preferences.advancedStatsHud
+		"stream_match_display_refresh_rate" -> preferences.matchDisplayRefreshRate
+		"stream_keep_alive_background" -> preferences.keepAliveInBackground
+		"stream_ps5_audio_3d" -> preferences.ps5Audio3dEnabled
+		"dualsense_bt_feedback_enabled" -> preferences.dualsenseBtFeedbackEnabled
+		"dualsense_dynamic_lightbar" -> preferences.dualsenseDynamicLightbar
 		else -> defValue
 	}
 
@@ -53,6 +61,14 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 			"stream_ask_sleep_on_disconnect" -> preferences.askSleepOnDisconnect = value
 			"stream_mic_push_to_talk" -> preferences.micPushToTalk = value
 			"tailscale_auto_connect" -> preferences.tailscaleAutoConnect = value
+			"stream_qcom_fg_enabled" -> preferences.qualcommFrameGenEnabled = value
+			"stream_ambient_glow_enabled" -> preferences.ambientGlowEnabled = value
+			"stream_advanced_stats_hud" -> preferences.advancedStatsHud = value
+			"stream_match_display_refresh_rate" -> preferences.matchDisplayRefreshRate = value
+			"stream_keep_alive_background" -> preferences.keepAliveInBackground = value
+			"stream_ps5_audio_3d" -> preferences.ps5Audio3dEnabled = value
+			"dualsense_bt_feedback_enabled" -> preferences.dualsenseBtFeedbackEnabled = value
+			"dualsense_dynamic_lightbar" -> preferences.dualsenseDynamicLightbar = value
 		}
 	}
 
@@ -81,6 +97,8 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 		"stream_mic_gain_percent" -> preferences.micGainPercent.toString()
 		"dualsense_lightbar_color" -> preferences.dualsenseLightbarColor
 		"dualsense_trigger_strength" -> preferences.dualsenseTriggerStrength.toString()
+		"stream_ps_button_mode" -> preferences.psButtonMode
+		"stream_audio_output_device" -> preferences.audioOutputDevice
 		else -> defValue
 	}
 
@@ -135,6 +153,8 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 			"stream_mic_gain_percent" -> value?.toIntOrNull()?.let { preferences.micGainPercent = it }
 			"dualsense_lightbar_color" -> preferences.dualsenseLightbarColor = value ?: "blue"
 			"dualsense_trigger_strength" -> value?.toIntOrNull()?.let { preferences.dualsenseTriggerStrength = it }
+			"stream_ps_button_mode" -> preferences.psButtonMode = value ?: "console_double_tap"
+			"stream_audio_output_device" -> preferences.audioOutputDevice = value ?: "auto"
 		}
 	}
 }
@@ -377,6 +397,23 @@ class SettingsFragment: PreferenceFragmentCompat(), TitleFragment
 			)
 		}
 
+		preferenceScreen.findPreference<ListPreference>("stream_ps_button_mode")?.let {
+			it.entryValues = arrayOf("console_double_tap", "menu")
+			it.entries = arrayOf(
+				getString(R.string.stream_ps_button_mode_console),
+				getString(R.string.stream_ps_button_mode_menu)
+			)
+		}
+
+		preferenceScreen.findPreference<ListPreference>("stream_audio_output_device")?.let {
+			it.entryValues = arrayOf("auto", "speaker", "headset")
+			it.entries = arrayOf(
+				getString(R.string.stream_audio_output_auto),
+				getString(R.string.stream_audio_output_speaker),
+				getString(R.string.stream_audio_output_headset)
+			)
+		}
+
 		val registeredHostsPreference = preferenceScreen.findPreference<Preference>("registered_hosts")
 		viewModel.registeredHostsCount.observe(this, Observer {
 			registeredHostsPreference?.summary = getString(R.string.preferences_registered_hosts_summary, it)
@@ -395,6 +432,77 @@ class SettingsFragment: PreferenceFragmentCompat(), TitleFragment
 		preferenceScreen.findPreference<Preference>("physical_controller_mapping")?.setOnPreferenceClickListener {
 			startActivity(Intent(requireContext(), PhysicalControllerMappingActivity::class.java))
 			true
+		}
+		preferenceScreen.findPreference<Preference>("controller_tester")?.setOnPreferenceClickListener {
+			startActivity(Intent(requireContext(), ControllerTesterActivity::class.java))
+			true
+		}
+		preferenceScreen.findPreference<Preference>("diagnostics_report")?.setOnPreferenceClickListener {
+			com.metallic.chiaki.common.DiagnosticsReport.shareReport(requireContext())
+			true
+		}
+		preferenceScreen.findPreference<Preference>("connection_test")?.setOnPreferenceClickListener {
+			showConnectionTestDialog()
+			true
+		}
+	}
+
+	private fun showConnectionTestDialog()
+	{
+		val ctx = requireContext()
+		val input = android.widget.EditText(ctx).apply {
+			hint = getString(R.string.connection_test_hint)
+			setSingleLine(true)
+			val peerIp = com.metallic.chiaki.tunnel.TailscaleState.state.value.peers.firstOrNull { it.online }?.ip
+			if(!peerIp.isNullOrBlank()) setText(peerIp)
+		}
+		val pad = (16 * resources.displayMetrics.density).toInt()
+		val container = android.widget.FrameLayout(ctx).apply {
+			setPadding(pad, pad / 2, pad, 0)
+			addView(input)
+		}
+		com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+			.setTitle(R.string.preferences_connection_test_title)
+			.setView(container)
+			.setPositiveButton(R.string.connection_test_run) { _, _ ->
+				val host = input.text?.toString()?.trim() ?: ""
+				if(host.isNotEmpty())
+					runConnectionTest(host)
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
+	}
+
+	private fun runConnectionTest(host: String)
+	{
+		val ctx = requireContext()
+		val progress = com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+			.setTitle(R.string.preferences_connection_test_title)
+			.setMessage("${getString(R.string.connection_test_running)}\n$host")
+			.setCancelable(false)
+			.show()
+		lifecycleScope.launchWhenStarted {
+			val res = com.metallic.chiaki.common.ConnectionTester.runTest(host)
+			progress.dismiss()
+			val msg = if(res.reachable)
+			{
+				String.format(
+					"Host: %s\nPorta 9295 (Remote Play): %s\nPing: %.1f ms (min %.1f / max %.1f)\nJitter: %.1f ms\nPerda: %d%% (%d/%d)",
+					res.host,
+					if(res.remotePlayPortOpen) "ABERTA ✓" else "Fechada / Standby",
+					res.avgMs, res.minMs, res.maxMs, res.jitterMs,
+					res.lossPercent, res.received, res.samples
+				)
+			}
+			else
+			{
+				"Host: ${res.host}\nInacessível (100% perda).\nVerifique se o PS4/PS5 está ligado e se o Wi-Fi ou Tailscale está conectado."
+			}
+			com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+				.setTitle(R.string.preferences_connection_test_title)
+				.setMessage(msg)
+				.setPositiveButton(android.R.string.ok, null)
+				.show()
 		}
 	}
 

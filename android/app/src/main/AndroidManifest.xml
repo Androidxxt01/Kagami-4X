@@ -15,7 +15,10 @@
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <application
         android:allowBackup="true"
@@ -52,6 +55,11 @@
                 android:value="Embedded Tailscale VPN tunnel for Remote Play" />
         </service>
 
+        <service
+            android:name=".stream.StreamBackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <activity android:name=".main.MainActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
             android:exported="true">
@@ -82,6 +90,8 @@
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize" />
 
         <activity android:name=".settings.PhysicalControllerMappingActivity" />
+
+        <activity android:name=".settings.ControllerTesterActivity" />
 
         <activity
             android:name=".regist.RegistActivity"

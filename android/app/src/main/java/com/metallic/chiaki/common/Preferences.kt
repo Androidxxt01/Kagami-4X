@@ -166,7 +166,7 @@ class Preferences(context: Context)
 		}  ?: fpsDefault
 		set(value) { sharedPreferences.edit().putString(fpsKey, value.value).apply() }
 
-	fun validateBitrate(bitrate: Int) = max(2000, min(50000, bitrate))
+	fun validateBitrate(bitrate: Int) = max(2000, min(250000, bitrate))
 	val bitrateKey get() = resources.getString(R.string.preferences_bitrate_key)
 	var bitrate
 		get() = sharedPreferences.getInt(bitrateKey, 0).let { if(it == 0) null else validateBitrate(it) }
@@ -300,4 +300,44 @@ class Preferences(context: Context)
 	var tailscaleAutoConnect: Boolean
 		get() = sharedPreferences.getBoolean("tailscale_auto_connect", false)
 		set(value) { sharedPreferences.edit().putBoolean("tailscale_auto_connect", value).apply() }
+
+	var qualcommFrameGenEnabled: Boolean
+		get() = sharedPreferences.getBoolean("stream_qcom_fg_enabled", false)
+		set(value) { sharedPreferences.edit().putBoolean("stream_qcom_fg_enabled", value).apply() }
+
+	var ambientGlowEnabled: Boolean
+		get() = sharedPreferences.getBoolean("stream_ambient_glow_enabled", false)
+		set(value) { sharedPreferences.edit().putBoolean("stream_ambient_glow_enabled", value).apply() }
+
+	var advancedStatsHud: Boolean
+		get() = sharedPreferences.getBoolean("stream_advanced_stats_hud", false)
+		set(value) { sharedPreferences.edit().putBoolean("stream_advanced_stats_hud", value).apply() }
+
+	var matchDisplayRefreshRate: Boolean
+		get() = sharedPreferences.getBoolean("stream_match_display_refresh_rate", true)
+		set(value) { sharedPreferences.edit().putBoolean("stream_match_display_refresh_rate", value).apply() }
+
+	var keepAliveInBackground: Boolean
+		get() = sharedPreferences.getBoolean("stream_keep_alive_background", true)
+		set(value) { sharedPreferences.edit().putBoolean("stream_keep_alive_background", value).apply() }
+
+	var psButtonMode: String
+		get() = sharedPreferences.getString("stream_ps_button_mode", "console_double_tap") ?: "console_double_tap"
+		set(value) { sharedPreferences.edit().putString("stream_ps_button_mode", value).apply() }
+
+	var ps5Audio3dEnabled: Boolean
+		get() = sharedPreferences.getBoolean("stream_ps5_audio_3d", false)
+		set(value) { sharedPreferences.edit().putBoolean("stream_ps5_audio_3d", value).apply() }
+
+	var audioOutputDevice: String
+		get() = sharedPreferences.getString("stream_audio_output_device", "auto") ?: "auto"
+		set(value) { sharedPreferences.edit().putString("stream_audio_output_device", value).apply() }
+
+	var dualsenseBtFeedbackEnabled: Boolean
+		get() = sharedPreferences.getBoolean("dualsense_bt_feedback_enabled", true)
+		set(value) { sharedPreferences.edit().putBoolean("dualsense_bt_feedback_enabled", value).apply() }
+
+	var dualsenseDynamicLightbar: Boolean
+		get() = sharedPreferences.getBoolean("dualsense_dynamic_lightbar", true)
+		set(value) { sharedPreferences.edit().putBoolean("dualsense_dynamic_lightbar", value).apply() }
 }

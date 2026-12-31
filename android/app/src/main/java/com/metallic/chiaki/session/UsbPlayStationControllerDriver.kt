@@ -243,17 +243,45 @@ class UsbPlayStationControllerDriver(
 	var lightbarColor: String = "blue"
 
 	@Volatile
+	var dynamicLightbar: Boolean = true
+
+	@Volatile
+	var playerIndex: Int = 1
+
+	@Volatile
 	var defaultAdaptiveTriggerStrength: Int = 0
 
-	private fun lightbarRgb(): Triple<Byte, Byte, Byte> = when(lightbarColor)
+	private var smoothedLeft = 0f
+	private var smoothedRight = 0f
+
+	private fun lightbarRgb(rumbleEnergy: Float): Triple<Byte, Byte, Byte>
 	{
-		"white" -> Triple(0xCC.toByte(), 0xCC.toByte(), 0xCC.toByte())
-		"red" -> Triple(0xE0.toByte(), 0x18.toByte(), 0x20.toByte())
-		"green" -> Triple(0x10.toByte(), 0xC8.toByte(), 0x40.toByte())
-		"purple" -> Triple(0x98.toByte(), 0x28.toByte(), 0xE0.toByte())
-		"off" -> Triple(0x00, 0x00, 0x00)
-		else -> Triple(0x00, 0x70, 0xD1.toByte())
+		var (r, g, b) = when(lightbarColor)
+		{
+			"white" -> Triple(204, 204, 204)
+			"red" -> Triple(224, 24, 32)
+			"green" -> Triple(16, 200, 64)
+			"purple" -> Triple(152, 40, 224)
+			"off" -> Triple(0, 0, 0)
+			else -> Triple(0, 112, 209)
+		}
+		if(dynamicLightbar && lightbarColor != "off" && rumbleEnergy > 0.05f)
+		{
+			val boost = (rumbleEnergy * 180f).toInt().coerceIn(0, 180)
+			r = (r + boost).coerceIn(0, 255)
+			g = (g + boost / 4).coerceIn(0, 255)
+		}
+		return Triple(r.toByte(), g.toByte(), b.toByte())
 	}
+
+	private fun playerLedMask(index: Int): Byte = when(index)
+	{
+		1 -> 0x04
+		2 -> 0x0A
+		3 -> 0x15
+		4 -> 0x1B
+		else -> 0x04
+	}.toByte()
 
 	private fun triggerForceForStrength(strength: Int): Int = when(strength)
 	{
@@ -264,7 +292,8 @@ class UsbPlayStationControllerDriver(
 	}
 
 	/**
-	 * Sends dual-motor rumble, customizable Lightbar LED, and DualSense adaptive trigger feedback over USB-C.
+	 * Sends smoothed dual-motor rumble, dynamic Lightbar LED, Player 1-4 LEDs,
+	 * and DualSense adaptive trigger feedback over USB-C.
 	 */
 	fun sendFeedback(left: UByte, right: UByte, adaptiveTriggerLevel: Int = 0): Boolean
 	{
@@ -274,7 +303,13 @@ class UsbPlayStationControllerDriver(
 		if(!isConnected)
 			return false
 
-		val (r, g, b) = lightbarRgb()
+		smoothedLeft = smoothedLeft * 0.3f + left.toFloat() * 0.7f
+		smoothedRight = smoothedRight * 0.3f + right.toFloat() * 0.7f
+		val outL = smoothedLeft.toInt().coerceIn(0, 255).toByte()
+		val outR = smoothedRight.toInt().coerceIn(0, 255).toByte()
+		val energy = maxOf(smoothedLeft, smoothedRight) / 255f
+
+		val (r, g, b) = lightbarRgb(energy)
 		val effectiveTrigger = maxOf(adaptiveTriggerLevel, triggerForceForStrength(defaultAdaptiveTriggerStrength))
 
 		return runCatching {
@@ -283,9 +318,9 @@ class UsbPlayStationControllerDriver(
 				val report = ByteArray(48)
 				report[0] = 0x02 // USB Output Report ID
 				report[1] = 0xFF.toByte() // ValidFlag0: rumble + triggers
-				report[2] = 0xF7.toByte() // ValidFlag1: lightbar
-				report[3] = right.toByte()
-				report[4] = left.toByte()
+				report[2] = 0xF7.toByte() // ValidFlag1: lightbar + player LEDs
+				report[3] = outR
+				report[4] = outL
 				// Right adaptive trigger (bytes 11..21) & Left adaptive trigger (bytes 22..32)
 				if(effectiveTrigger > 0)
 				{
@@ -298,6 +333,7 @@ class UsbPlayStationControllerDriver(
 					report[23] = 0x20
 					report[24] = force
 				}
+				report[44] = playerLedMask(playerIndex)
 				report[45] = r
 				report[46] = g
 				report[47] = b
@@ -308,8 +344,8 @@ class UsbPlayStationControllerDriver(
 				val report = ByteArray(32)
 				report[0] = 0x05 // DS4 USB Output Report ID
 				report[1] = 0xFF.toByte()
-				report[4] = right.toByte()
-				report[5] = left.toByte()
+				report[4] = outR
+				report[5] = outL
 				report[6] = r
 				report[7] = g
 				report[8] = b

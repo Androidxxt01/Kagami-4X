@@ -13,7 +13,8 @@ import android.view.InputDevice
 class RumbleController(
 	private val context: Context,
 	intensityMultiplier: Float = 1.0f,
-	private val usbDriver: UsbPlayStationControllerDriver? = null
+	private val usbDriver: UsbPlayStationControllerDriver? = null,
+	private val btFeedback: DualSenseBtFeedback? = null
 )
 {
 	companion object
@@ -56,6 +57,11 @@ class RumbleController(
 				vibratedController = true
 		}
 
+		if(btFeedback?.sendFeedback(leftAmp.toUByte(), rightAmp.toUByte()) == true)
+		{
+			vibratedController = true
+		}
+
 		val deviceIds = InputDevice.getDeviceIds()
 		for(id in deviceIds)
 		{
@@ -80,6 +86,7 @@ class RumbleController(
 	{
 		if(usbDriver?.isConnected == true)
 			usbDriver.sendFeedback(0U, 0U, 0)
+		btFeedback?.sendFeedback(0U, 0U)
 		val deviceIds = InputDevice.getDeviceIds()
 		for(id in deviceIds)
 		{
