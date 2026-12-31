@@ -3,17 +3,23 @@
 package com.metallic.chiaki.main
 
 import android.app.Activity
-import android.app.ActivityOptions
 import android.content.Intent
+import android.content.res.Configuration
+import android.hardware.input.InputManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
-import android.view.Menu
-import android.view.MenuItem
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -21,7 +27,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.metallic.chiaki.R
 import com.metallic.chiaki.common.*
-import com.metallic.chiaki.common.ext.putRevealExtra
 import com.metallic.chiaki.common.ext.viewModelFactory
 import com.metallic.chiaki.databinding.ActivityMainBinding
 import com.metallic.chiaki.lib.ConnectInfo
@@ -32,19 +37,42 @@ import com.metallic.chiaki.manualconsole.EditManualConsoleActivity
 import com.metallic.chiaki.regist.PsnAccount
 import com.metallic.chiaki.regist.PsnLoginActivity
 import com.metallic.chiaki.regist.RegistActivity
+import com.metallic.chiaki.settings.ControllerTesterActivity
 import com.metallic.chiaki.settings.SettingsActivity
 import com.metallic.chiaki.stream.StreamActivity
+import com.metallic.chiaki.tunnel.KagamiTailscaleVpnService
+import com.metallic.chiaki.tunnel.TailscaleActivity
+import com.metallic.chiaki.tunnel.TailscaleState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity()
 {
 	private lateinit var viewModel: MainViewModel
-
 	private lateinit var binding: ActivityMainBinding
-	private var discoveryMenuItem: MenuItem? = null
+
+	private val uiHandler = Handler(Looper.getMainLooper())
+	private val clockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+	private var isSideDrawerOpen = false
+
+	private val clockTicker = object : Runnable {
+		override fun run()
+		{
+			updateClock()
+			uiHandler.postDelayed(this, 15_000L)
+		}
+	}
+
+	private val inputDeviceListener = object : InputManager.InputDeviceListener {
+		override fun onInputDeviceAdded(deviceId: Int) = updateControllerWidget()
+		override fun onInputDeviceRemoved(deviceId: Int) = updateControllerWidget()
+		override fun onInputDeviceChanged(deviceId: Int) = updateControllerWidget()
+	}
 
 	private val psnLoginLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
 		if(result.resultCode == Activity.RESULT_OK && PsnAccount.isLoggedIn(this))
@@ -60,7 +88,7 @@ class MainActivity : AppCompatActivity()
 	{
 		if(!Preferences(this).tailscaleAutoConnect)
 			return
-		if(com.metallic.chiaki.tunnel.TailscaleState.state.value.isActive)
+		if(TailscaleState.state.value.isActive)
 			return
 		val prepareIntent = android.net.VpnService.prepare(this)
 		if(prepareIntent != null)
@@ -71,8 +99,8 @@ class MainActivity : AppCompatActivity()
 
 	private fun startTailscaleTunnel()
 	{
-		val intent = Intent(this, com.metallic.chiaki.tunnel.KagamiTailscaleVpnService::class.java).apply {
-			action = com.metallic.chiaki.tunnel.KagamiTailscaleVpnService.ACTION_START
+		val intent = Intent(this, KagamiTailscaleVpnService::class.java).apply {
+			action = KagamiTailscaleVpnService.ACTION_START
 		}
 		if(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
 			startForegroundService(intent)
@@ -86,44 +114,326 @@ class MainActivity : AppCompatActivity()
 		binding = ActivityMainBinding.inflate(layoutInflater)
 		setContentView(binding.root)
 
-		title = ""
-		setSupportActionBar(binding.toolbar)
+		val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-		binding.floatingActionButton.setOnClickListener {
-			expandFloatingActionButton(!binding.floatingActionButton.isExpanded)
+		// Responsive layout: in landscape (Odin 2 / Tablet / TV), widgets sit side-by-side and consoles scroll horizontally
+		if(isLandscape)
+		{
+			binding.widgetsRow.orientation = LinearLayout.HORIZONTAL
+			val lp1 = binding.controllerWidgetCard.layoutParams as LinearLayout.LayoutParams
+			lp1.width = 0
+			lp1.weight = 1f
+			lp1.marginEnd = (6 * resources.displayMetrics.density).toInt()
+			binding.controllerWidgetCard.layoutParams = lp1
+
+			val lp2 = binding.profileWidgetCard.layoutParams as LinearLayout.LayoutParams
+			lp2.width = 0
+			lp2.weight = 1f
+			lp2.topMargin = 0
+			lp2.marginStart = (6 * resources.displayMetrics.density).toInt()
+			binding.profileWidgetCard.layoutParams = lp2
 		}
-		binding.floatingActionButtonDialBackground.setOnClickListener {
-			expandFloatingActionButton(false)
+
+		// Top PS5 Pill Navigation
+		binding.navConsolesPill.setOnClickListener {
+			binding.homeScrollView.smoothScrollTo(0, 0)
+		}
+		binding.navTailscalePill.setOnClickListener {
+			startActivity(Intent(this, TailscaleActivity::class.java))
+		}
+		binding.navPsnPill.setOnClickListener {
+			openPsnRemotePlayPicker()
 		}
 
-		binding.addManualButton.setOnClickListener { addManualConsole() }
-		binding.addManualLabelButton.setOnClickListener { addManualConsole() }
+		// Top-Right Action Circles
+		binding.headerDiscoveryButton.setOnClickListener {
+			viewModel.discoveryManager.active = !(viewModel.discoveryActive.value ?: false)
+		}
+		binding.headerMenuButton.setOnClickListener {
+			toggleSideDrawer(true)
+		}
 
-		binding.registerButton.setOnClickListener { showRegistration() }
-		binding.registerLabelButton.setOnClickListener { showRegistration() }
+		// Inline "+ Add console" button
+		binding.addConsoleInlineButton.setOnClickListener {
+			showAddConsoleDialog()
+		}
+
+		// Bottom Dashboard Widgets
+		binding.controllerWidgetCard.setOnClickListener {
+			startActivity(Intent(this, ControllerTesterActivity::class.java))
+		}
+		binding.profileWidgetCard.setOnClickListener {
+			startActivity(Intent(this, SettingsActivity::class.java))
+		}
+
+		// ChiakiTV-style Right Side Drawer
+		binding.sideDrawerScrim.setOnClickListener { toggleSideDrawer(false) }
+		binding.drawerCloseButton.setOnClickListener { toggleSideDrawer(false) }
+		binding.drawerControllerTesterItem.setOnClickListener {
+			toggleSideDrawer(false)
+			startActivity(Intent(this, ControllerTesterActivity::class.java))
+		}
+		binding.drawerTailscaleItem.setOnClickListener {
+			toggleSideDrawer(false)
+			startActivity(Intent(this, TailscaleActivity::class.java))
+		}
+		binding.drawerConnectionTestItem.setOnClickListener {
+			toggleSideDrawer(false)
+			showQuickConnectionTestDialog()
+		}
+		binding.drawerDiagnosticsItem.setOnClickListener {
+			toggleSideDrawer(false)
+			DiagnosticsReport.shareReport(this)
+		}
+		binding.drawerSettingsItem.setOnClickListener {
+			toggleSideDrawer(false)
+			startActivity(Intent(this, SettingsActivity::class.java))
+		}
 
 		setupBackNavigation()
 
 		viewModel = ViewModelProvider(this, viewModelFactory { MainViewModel(getDatabase(this), Preferences(this)) })
 			.get(MainViewModel::class.java)
 
-		val recyclerViewAdapter = DisplayHostRecyclerViewAdapter(this::hostTriggered, this::wakeupHost, this::editHost, this::deleteHost)
+		val recyclerViewAdapter = DisplayHostRecyclerViewAdapter(
+			this::hostTriggered,
+			this::wakeupHost,
+			this::editHost,
+			this::deleteHost,
+			isHorizontalCarousel = isLandscape
+		)
 		binding.hostsRecyclerView.adapter = recyclerViewAdapter
-		binding.hostsRecyclerView.layoutManager = LinearLayoutManager(this)
-		viewModel.displayHosts.observe(this, Observer {
+		binding.hostsRecyclerView.layoutManager = LinearLayoutManager(
+			this,
+			if(isLandscape) LinearLayoutManager.HORIZONTAL else LinearLayoutManager.VERTICAL,
+			false
+		)
+
+		viewModel.displayHosts.observe(this, Observer { hosts ->
 			val top = binding.hostsRecyclerView.computeVerticalScrollOffset() == 0
-			recyclerViewAdapter.hosts = it
+			recyclerViewAdapter.hosts = hosts
 			if(top)
 				binding.hostsRecyclerView.scrollToPosition(0)
 			updateEmptyInfo()
+			updateStatusSubtitle(hosts)
 		})
 
 		viewModel.discoveryActive.observe(this, Observer { active ->
-			discoveryMenuItem?.let { updateDiscoveryMenuItem(it, active) }
+			binding.headerDiscoveryButton.setImageResource(
+				if(active) R.drawable.ic_discover_on else R.drawable.ic_discover_off
+			)
+			binding.headerDiscoveryButton.alpha = if(active) 1.0f else 0.55f
 			updateEmptyInfo()
+			updateStatusSubtitle(viewModel.displayHosts.value.orEmpty())
 		})
 
+		lifecycleScope.launch {
+			TailscaleState.state.collect { st ->
+				val active = st.isActive
+				binding.navTailscaleDot.visibility = if(active) View.VISIBLE else View.GONE
+				val label = if(active)
+					getString(R.string.home_vpn_connected) + (st.selfIp?.let { " · $it" } ?: "")
+				else
+					getString(R.string.home_vpn_disconnected)
+				binding.profileVpnStatus.text = label
+				binding.profileVpnStatus.setTextColor(
+					ContextCompat.getColor(this@MainActivity, if(active) R.color.status_ready else R.color.text_muted)
+				)
+				binding.drawerTailscaleSub.text = label
+				binding.drawerTailscaleSub.setTextColor(
+					ContextCompat.getColor(this@MainActivity, if(active) R.color.status_ready else R.color.text_secondary)
+				)
+			}
+		}
+
 		maybeAutoConnectTailscale()
+	}
+
+	override fun onResume()
+	{
+		super.onResume()
+		updateClock()
+		uiHandler.removeCallbacks(clockTicker)
+		uiHandler.postDelayed(clockTicker, 15_000L)
+		updateControllerWidget()
+		updateProfileWidget()
+		(getSystemService(INPUT_SERVICE) as? InputManager)?.registerInputDeviceListener(inputDeviceListener, uiHandler)
+	}
+
+	override fun onPause()
+	{
+		super.onPause()
+		uiHandler.removeCallbacks(clockTicker)
+		(getSystemService(INPUT_SERVICE) as? InputManager)?.unregisterInputDeviceListener(inputDeviceListener)
+	}
+
+	private fun updateClock()
+	{
+		val now = clockFormat.format(Date())
+		binding.headerClockText.text = now
+		binding.drawerClockText.text = now
+	}
+
+	private fun updateStatusSubtitle(hosts: List<DisplayHost>)
+	{
+		val readyCount = hosts.count {
+			it is DiscoveredDisplayHost && it.discoveredHost.state == DiscoveryHost.State.READY
+		}
+		binding.homeStatusSubtitle.text = when
+		{
+			readyCount == 1 -> getString(R.string.home_consoles_ready_one)
+			readyCount > 1 -> getString(R.string.home_consoles_ready_many, readyCount)
+			hosts.isNotEmpty() -> "${hosts.size} ${getString(R.string.home_tab_consoles).lowercase()}"
+			viewModel.discoveryActive.value == true -> getString(R.string.home_consoles_scanning)
+			else -> getString(R.string.home_section_consoles)
+		}
+	}
+
+	private fun updateControllerWidget()
+	{
+		val pads = InputDevice.getDeviceIds().toList().mapNotNull { id ->
+			val d = InputDevice.getDevice(id) ?: return@mapNotNull null
+			val isPad = (d.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+				(d.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+			if(isPad) d.name else null
+		}
+		if(pads.isEmpty())
+		{
+			binding.controllerRingContainer.setBackgroundResource(R.drawable.bg_ps5_controller_ring_idle)
+			binding.controllerWidgetName.setText(R.string.home_controller_none)
+			binding.controllerWidgetSub.setText(R.string.home_controller_tap_test)
+			binding.controllerWidgetSub.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+			binding.drawerControllerTitle.setText(R.string.controller_tester_title)
+			binding.drawerControllerSub.setText(R.string.home_controller_none)
+		}
+		else
+		{
+			binding.controllerRingContainer.setBackgroundResource(R.drawable.bg_ps5_controller_ring_active)
+			binding.controllerWidgetName.text = pads.first()
+			val sub = if(pads.size == 1)
+				getString(R.string.home_controller_player)
+			else
+				getString(R.string.home_controller_players, pads.size)
+			binding.controllerWidgetSub.text = sub
+			binding.controllerWidgetSub.setTextColor(ContextCompat.getColor(this, R.color.status_ready))
+			binding.drawerControllerTitle.text = pads.first()
+			binding.drawerControllerSub.text = sub
+		}
+	}
+
+	private fun updateProfileWidget()
+	{
+		val prefs = Preferences(this)
+		val res = "${prefs.resolution.value}p"
+		val fps = "${prefs.fps.value} fps"
+		val codec = when(prefs.codec.codec)
+		{
+			com.metallic.chiaki.lib.Codec.CODEC_H265 -> "HEVC"
+			com.metallic.chiaki.lib.Codec.CODEC_H265_HDR -> "HEVC HDR10"
+			else -> "H.264"
+		}
+		val bitrate = prefs.bitrate?.let { "${it / 1000} Mbps" } ?: "Auto"
+		val summary = "$res · $fps · $codec · $bitrate"
+		binding.profileWidgetSummary.text = summary
+		binding.drawerSettingsSub.text = summary
+	}
+
+	private fun toggleSideDrawer(open: Boolean)
+	{
+		if(isSideDrawerOpen == open) return
+		isSideDrawerOpen = open
+		val panel = binding.sideDrawerPanel
+		val scrim = binding.sideDrawerScrim
+		if(open)
+		{
+			updateClock()
+			updateControllerWidget()
+			updateProfileWidget()
+			scrim.alpha = 0f
+			scrim.visibility = View.VISIBLE
+			scrim.animate().alpha(1f).setDuration(180).start()
+
+			panel.visibility = View.VISIBLE
+			panel.post {
+				panel.translationX = panel.width.toFloat().coerceAtLeast(320f)
+				panel.animate().translationX(0f).setDuration(220).start()
+				binding.drawerControllerTesterItem.requestFocus()
+			}
+		}
+		else
+		{
+			scrim.animate().alpha(0f).setDuration(160).withEndAction {
+				scrim.visibility = View.GONE
+			}.start()
+			panel.animate().translationX(panel.width.toFloat().coerceAtLeast(320f)).setDuration(180).withEndAction {
+				panel.visibility = View.GONE
+			}.start()
+		}
+	}
+
+	private fun showAddConsoleDialog()
+	{
+		val options = arrayOf(
+			getString(R.string.action_register),
+			getString(R.string.action_add_manual)
+		)
+		MaterialAlertDialogBuilder(this)
+			.setTitle(R.string.home_add_console_title)
+			.setItems(options) { _, which ->
+				when(which)
+				{
+					0 -> showRegistration()
+					1 -> addManualConsole()
+				}
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
+	}
+
+	private fun showQuickConnectionTestDialog()
+	{
+		val input = EditText(this).apply {
+			hint = getString(R.string.connection_test_hint)
+			setSingleLine(true)
+			val firstHost = viewModel.displayHosts.value?.firstOrNull()?.host
+			if(!firstHost.isNullOrBlank()) setText(firstHost)
+		}
+		MaterialAlertDialogBuilder(this)
+			.setTitle(R.string.preferences_connection_test_title)
+			.setView(input)
+			.setPositiveButton(R.string.connection_test_run) { _, _ ->
+				val host = input.text?.toString()?.trim().orEmpty()
+				if(host.isEmpty()) return@setPositiveButton
+				val progress = MaterialAlertDialogBuilder(this)
+					.setTitle(R.string.preferences_connection_test_title)
+					.setMessage(getString(R.string.connection_test_running))
+					.setCancelable(false)
+					.show()
+				lifecycleScope.launch {
+					val result = ConnectionTester.runTest(host)
+					progress.dismiss()
+					val summary = buildString {
+						appendLine("Host: ${result.host}")
+						appendLine("TCP 9295: ${if(result.remotePlayPortOpen) "OK" else "Unreachable"}")
+						if(result.received > 0)
+						{
+							appendLine("RTT: min ${"%.1f".format(result.minMs)} ms / avg ${"%.1f".format(result.avgMs)} ms / max ${"%.1f".format(result.maxMs)} ms")
+							appendLine("Jitter: ${"%.1f".format(result.jitterMs)} ms  |  Loss: ${result.lossPercent}%")
+						}
+						else
+						{
+							appendLine("Host unreachable (100% loss)")
+						}
+					}
+					MaterialAlertDialogBuilder(this@MainActivity)
+						.setTitle(R.string.preferences_connection_test_title)
+						.setMessage(summary)
+						.setPositiveButton(android.R.string.ok, null)
+						.show()
+				}
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
 	}
 
 	private fun updateEmptyInfo()
@@ -137,12 +447,6 @@ class MainActivity : AppCompatActivity()
 		}
 		else
 			binding.emptyInfoLayout.visibility = View.GONE
-	}
-
-	private fun expandFloatingActionButton(expand: Boolean)
-	{
-		binding.floatingActionButton.isExpanded = expand
-		binding.floatingActionButton.isActivated = binding.floatingActionButton.isExpanded
 	}
 
 	override fun onStart()
@@ -160,9 +464,9 @@ class MainActivity : AppCompatActivity()
 	private fun setupBackNavigation()
 	{
 		onBackPressedDispatcher.addCallback(this) {
-			if(binding.floatingActionButton.isExpanded)
+			if(isSideDrawerOpen)
 			{
-				expandFloatingActionButton(false)
+				toggleSideDrawer(false)
 			}
 			else
 			{
@@ -170,53 +474,6 @@ class MainActivity : AppCompatActivity()
 				onBackPressedDispatcher.onBackPressed()
 			}
 		}
-	}
-
-	override fun onCreateOptionsMenu(menu: Menu): Boolean
-	{
-		menuInflater.inflate(R.menu.main, menu)
-		val discoveryItem = menu.findItem(R.id.action_discover)
-		discoveryMenuItem = discoveryItem
-		val discoveryActive = viewModel.discoveryActive.value ?: false
-		updateDiscoveryMenuItem(discoveryItem, discoveryActive)
-		return true
-	}
-
-	private fun updateDiscoveryMenuItem(item: MenuItem, active: Boolean)
-	{
-		item.isChecked = active
-		item.setIcon(if(active) R.drawable.ic_discover_on else R.drawable.ic_discover_off)
-	}
-
-	override fun onOptionsItemSelected(item: MenuItem): Boolean = when(item.itemId)
-	{
-		R.id.action_tailscale_tunnel ->
-		{
-			startActivity(Intent(this, com.metallic.chiaki.tunnel.TailscaleActivity::class.java))
-			true
-		}
-
-		R.id.action_psn_remote_play ->
-		{
-			openPsnRemotePlayPicker()
-			true
-		}
-
-		R.id.action_discover ->
-		{
-			viewModel.discoveryManager.active = !(viewModel.discoveryActive.value ?: false)
-			true
-		}
-
-		R.id.action_settings ->
-		{
-			Intent(this, SettingsActivity::class.java).also {
-				startActivity(it)
-			}
-			true
-		}
-
-		else -> super.onOptionsItemSelected(item)
 	}
 
 	private fun openPsnRemotePlayPicker()
@@ -337,18 +594,12 @@ class MainActivity : AppCompatActivity()
 
 	private fun addManualConsole()
 	{
-		Intent(this, EditManualConsoleActivity::class.java).also {
-			it.putRevealExtra(binding.addManualButton, binding.rootLayout)
-			startActivity(it, ActivityOptions.makeSceneTransitionAnimation(this).toBundle())
-		}
+		startActivity(Intent(this, EditManualConsoleActivity::class.java))
 	}
 
 	private fun showRegistration()
 	{
-		Intent(this, RegistActivity::class.java).also {
-			it.putRevealExtra(binding.registerButton, binding.rootLayout)
-			startActivity(it, ActivityOptions.makeSceneTransitionAnimation(this).toBundle())
-		}
+		startActivity(Intent(this, RegistActivity::class.java))
 	}
 
 	private fun hostTriggered(host: DisplayHost)
@@ -426,21 +677,21 @@ class MainActivity : AppCompatActivity()
 			.show()
 	}
 
-	override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean
+	override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean
 	{
 		return when(keyCode)
 		{
-			android.view.KeyEvent.KEYCODE_BUTTON_START ->
+			KeyEvent.KEYCODE_BUTTON_START ->
 			{
-				startActivity(Intent(this, SettingsActivity::class.java))
+				toggleSideDrawer(!isSideDrawerOpen)
 				true
 			}
-			android.view.KeyEvent.KEYCODE_BUTTON_Y ->
+			KeyEvent.KEYCODE_BUTTON_Y ->
 			{
-				startActivity(Intent(this, com.metallic.chiaki.tunnel.TailscaleActivity::class.java))
+				startActivity(Intent(this, TailscaleActivity::class.java))
 				true
 			}
-			android.view.KeyEvent.KEYCODE_BUTTON_X ->
+			KeyEvent.KEYCODE_BUTTON_X ->
 			{
 				openPsnRemotePlayPicker()
 				true

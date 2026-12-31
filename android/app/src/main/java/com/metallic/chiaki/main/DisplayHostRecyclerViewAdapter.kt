@@ -2,12 +2,11 @@
 
 package com.metallic.chiaki.main
 
-import android.util.Log
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AnimationUtils
 import android.widget.PopupMenu
+import androidx.core.content.ContextCompat
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
@@ -16,7 +15,6 @@ import com.metallic.chiaki.R
 import com.metallic.chiaki.common.DiscoveredDisplayHost
 import com.metallic.chiaki.common.DisplayHost
 import com.metallic.chiaki.common.ManualDisplayHost
-import com.metallic.chiaki.common.ext.inflate
 import com.metallic.chiaki.databinding.ItemDisplayHostBinding
 import com.metallic.chiaki.lib.DiscoveryHost
 
@@ -32,7 +30,8 @@ class DisplayHostRecyclerViewAdapter(
 	val clickCallback: (DisplayHost) -> Unit,
 	val wakeupCallback: (DisplayHost) -> Unit,
 	val editCallback: (DisplayHost) -> Unit,
-	val deleteCallback: (DisplayHost) -> Unit
+	val deleteCallback: (DisplayHost) -> Unit,
+	private val isHorizontalCarousel: Boolean = false
 ): RecyclerView.Adapter<DisplayHostRecyclerViewAdapter.ViewHolder>()
 {
 	var hosts: List<DisplayHost> = listOf()
@@ -45,8 +44,21 @@ class DisplayHostRecyclerViewAdapter(
 
 	class ViewHolder(val binding: ItemDisplayHostBinding): RecyclerView.ViewHolder(binding.root)
 
-	override fun onCreateViewHolder(parent: ViewGroup, viewType: Int)
-		= ViewHolder(ItemDisplayHostBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+	override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder
+	{
+		val binding = ItemDisplayHostBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+		if(isHorizontalCarousel)
+		{
+			val density = parent.resources.displayMetrics.density
+			val lp = binding.root.layoutParams ?: ViewGroup.MarginLayoutParams(
+				(272 * density).toInt(),
+				ViewGroup.LayoutParams.WRAP_CONTENT
+			)
+			lp.width = (272 * density).toInt()
+			binding.root.layoutParams = lp
+		}
+		return ViewHolder(binding)
+	}
 
 	override fun getItemCount() = hosts.count()
 
@@ -55,8 +67,10 @@ class DisplayHostRecyclerViewAdapter(
 		val context = holder.itemView.context
 		val host = hosts[position]
 		holder.binding.also {
+			it.platformLabelTextView.text = if(host.isPS5) "PS5" else "PS4"
 			it.nameTextView.text = host.name
 			it.hostTextView.text = context.getString(R.string.display_host_host, host.host)
+
 			val id = host.id
 			if(id != null)
 			{
@@ -66,13 +80,15 @@ class DisplayHostRecyclerViewAdapter(
 						R.string.display_host_id_registered
 					else
 						R.string.display_host_id_unregistered,
-					id)
+					id
+				)
 			}
 			else
 			{
 				it.idTextView.isGone = true
 				it.idTextView.text = ""
 			}
+
 			val appInfo = (host as? DiscoveredDisplayHost)?.discoveredHost?.let { discoveredHost ->
 				if(discoveredHost.runningAppName != null || discoveredHost.runningAppTitleid != null)
 					context.getString(R.string.display_host_app_title_id, discoveredHost.runningAppName ?: "", discoveredHost.runningAppTitleid ?: "")
@@ -81,18 +97,26 @@ class DisplayHostRecyclerViewAdapter(
 			} ?: ""
 			it.bottomInfoTextView.text = appInfo
 			it.bottomInfoTextView.isVisible = appInfo.isNotEmpty()
-			it.discoveredIndicatorLayout.visibility = if(host is DiscoveredDisplayHost) View.VISIBLE else View.GONE
-			if(host is DiscoveredDisplayHost)
+
+			val (badgeText, badgeColorRes) = if(host is DiscoveredDisplayHost)
 			{
-				val (badgeText, badgeColorRes) = when(host.discoveredHost.state)
+				when(host.discoveredHost.state)
 				{
-					DiscoveryHost.State.READY -> "ONLINE" to R.color.status_ready
-					DiscoveryHost.State.STANDBY -> "STANDBY" to R.color.status_standby
-					else -> "LAN" to R.color.on_primary_container
+					DiscoveryHost.State.READY -> context.getString(R.string.home_status_ready) to R.color.status_ready
+					DiscoveryHost.State.STANDBY -> context.getString(R.string.home_status_standby) to R.color.status_standby
+					else -> "LAN" to R.color.primary
 				}
-				it.statusBadgeTextView.text = badgeText
-				it.statusBadgeTextView.setTextColor(androidx.core.content.ContextCompat.getColor(context, badgeColorRes))
 			}
+			else
+			{
+				context.getString(R.string.home_status_manual) to R.color.status_offline
+			}
+			val resolvedColor = ContextCompat.getColor(context, badgeColorRes)
+			it.discoveredIndicatorLayout.isVisible = true
+			it.statusBadgeTextView.text = badgeText
+			it.statusBadgeTextView.setTextColor(resolvedColor)
+			it.statusDotView.backgroundTintList = ColorStateList.valueOf(resolvedColor)
+
 			it.stateIndicatorImageView.setImageResource(
 				when
 				{
@@ -106,6 +130,7 @@ class DisplayHostRecyclerViewAdapter(
 					else -> R.drawable.ic_console
 				}
 			)
+
 			it.root.setOnClickListener { clickCallback(host) }
 
 			val canWakeup = host.registeredHost != null

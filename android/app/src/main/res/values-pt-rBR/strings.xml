@@ -429,5 +429,32 @@
     <string name="connection_test_hint">IP do Console (Wi-Fi ou Tailscale 100.x.x.x)</string>
     <string name="connection_test_run">Testar</string>
     <string name="connection_test_running">Testando conexão…</string>
+
+    <!-- Tela Inicial Estilo Console PS5 e Menu Lateral -->
+    <string name="home_tab_consoles">Consoles</string>
+    <string name="home_tab_tailscale">Tailscale</string>
+    <string name="home_tab_psn">PSN</string>
+    <string name="home_section_consoles">Remote Play</string>
+    <string name="home_consoles_ready_one">1 console pronto</string>
+    <string name="home_consoles_ready_many">%1$d consoles prontos</string>
+    <string name="home_consoles_scanning">Procurando na rede local…</string>
+    <string name="home_add_console">+ Adicionar console</string>
+    <string name="home_add_console_title">Adicionar Console</string>
+    <string name="home_controller_none">Nenhum controle conectado</string>
+    <string name="home_controller_tap_test">Toque para testar controle e mic</string>
+    <string name="home_controller_player">Jogador 1 · Conectado</string>
+    <string name="home_controller_players">%1$d Controles · Prontos</string>
+    <string name="home_profile_title">Perfil de Stream</string>
+    <string name="home_vpn_connected">Tailscale VPN · Conectado</string>
+    <string name="home_vpn_disconnected">Tailscale VPN · Desconectado</string>
+    <string name="home_status_ready">Pronto</string>
+    <string name="home_status_standby">Repouso</string>
+    <string name="home_status_manual">Manual</string>
+    <string name="drawer_section_controllers">Controles</string>
+    <string name="drawer_section_network">Rede e Ferramentas</string>
+    <string name="drawer_section_settings">Configurações</string>
+    <string name="drawer_lan_discovery">Descoberta LAN</string>
+    <string name="drawer_open_settings">Todas as Configurações</string>
+    <string name="drawer_open_settings_sub">Vídeo, Áudio, Controles e Diagnóstico</string>
 </resources>
 
