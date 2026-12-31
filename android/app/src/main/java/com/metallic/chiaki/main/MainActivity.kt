@@ -116,22 +116,36 @@ class MainActivity : AppCompatActivity()
 
 		val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-		// Responsive layout: in landscape (Odin 2 / Tablet / TV), widgets sit side-by-side and consoles scroll horizontally
+		// Responsive layout: in landscape (Odin 2 / Tablet / TV), 3 widgets sit side-by-side and consoles scroll horizontally
 		if(isLandscape)
 		{
+			val density = resources.displayMetrics.density
+			val gap = (5 * density).toInt()
+			binding.waveSpacer.layoutParams = binding.waveSpacer.layoutParams.apply {
+				height = (30 * density).toInt()
+			}
 			binding.widgetsRow.orientation = LinearLayout.HORIZONTAL
+
 			val lp1 = binding.controllerWidgetCard.layoutParams as LinearLayout.LayoutParams
 			lp1.width = 0
 			lp1.weight = 1f
-			lp1.marginEnd = (6 * resources.displayMetrics.density).toInt()
+			lp1.marginEnd = gap
 			binding.controllerWidgetCard.layoutParams = lp1
 
 			val lp2 = binding.profileWidgetCard.layoutParams as LinearLayout.LayoutParams
 			lp2.width = 0
 			lp2.weight = 1f
 			lp2.topMargin = 0
-			lp2.marginStart = (6 * resources.displayMetrics.density).toInt()
+			lp2.marginStart = gap
+			lp2.marginEnd = gap
 			binding.profileWidgetCard.layoutParams = lp2
+
+			val lp3 = binding.vpnWidgetCard.layoutParams as LinearLayout.LayoutParams
+			lp3.width = 0
+			lp3.weight = 1f
+			lp3.topMargin = 0
+			lp3.marginStart = gap
+			binding.vpnWidgetCard.layoutParams = lp3
 		}
 
 		// Top PS5 Pill Navigation
@@ -153,17 +167,17 @@ class MainActivity : AppCompatActivity()
 			toggleSideDrawer(true)
 		}
 
-		// Inline "+ Add console" button
-		binding.addConsoleInlineButton.setOnClickListener {
-			showAddConsoleDialog()
-		}
-
 		// Bottom Dashboard Widgets
 		binding.controllerWidgetCard.setOnClickListener {
 			startActivity(Intent(this, ControllerTesterActivity::class.java))
 		}
 		binding.profileWidgetCard.setOnClickListener {
-			startActivity(Intent(this, SettingsActivity::class.java))
+			startActivity(Intent(this, SettingsActivity::class.java).apply {
+				putExtra(SettingsActivity.EXTRA_INITIAL_SCREEN_KEY, "screen_stream")
+			})
+		}
+		binding.vpnWidgetCard.setOnClickListener {
+			startActivity(Intent(this, TailscaleActivity::class.java))
 		}
 
 		// ChiakiTV-style Right Side Drawer
@@ -200,6 +214,7 @@ class MainActivity : AppCompatActivity()
 			this::wakeupHost,
 			this::editHost,
 			this::deleteHost,
+			this::showAddConsoleDialog,
 			isHorizontalCarousel = isLandscape
 		)
 		binding.hostsRecyclerView.adapter = recyclerViewAdapter
@@ -231,13 +246,17 @@ class MainActivity : AppCompatActivity()
 			TailscaleState.state.collect { st ->
 				val active = st.isActive
 				binding.navTailscaleDot.visibility = if(active) View.VISIBLE else View.GONE
+				binding.vpnIconRing.setBackgroundResource(
+					if(active) R.drawable.bg_ps5_controller_ring_active else R.drawable.bg_ps5_icon_circle
+				)
+				val ipSuffix = if(st.selfIp.isNotBlank()) " · ${st.selfIp}" else ""
 				val label = if(active)
-					getString(R.string.home_vpn_connected) + (st.selfIp?.let { " · $it" } ?: "")
+					getString(R.string.home_vpn_connected) + ipSuffix
 				else
 					getString(R.string.home_vpn_disconnected)
 				binding.profileVpnStatus.text = label
 				binding.profileVpnStatus.setTextColor(
-					ContextCompat.getColor(this@MainActivity, if(active) R.color.status_ready else R.color.text_muted)
+					ContextCompat.getColor(this@MainActivity, if(active) R.color.status_ready else R.color.text_secondary)
 				)
 				binding.drawerTailscaleSub.text = label
 				binding.drawerTailscaleSub.setTextColor(

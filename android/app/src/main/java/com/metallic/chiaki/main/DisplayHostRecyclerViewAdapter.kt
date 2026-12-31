@@ -9,64 +9,95 @@ import android.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
-import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.metallic.chiaki.R
 import com.metallic.chiaki.common.DiscoveredDisplayHost
 import com.metallic.chiaki.common.DisplayHost
 import com.metallic.chiaki.common.ManualDisplayHost
+import com.metallic.chiaki.databinding.ItemAddConsoleBinding
 import com.metallic.chiaki.databinding.ItemDisplayHostBinding
 import com.metallic.chiaki.lib.DiscoveryHost
-
-class DisplayHostDiffCallback(val old: List<DisplayHost>, val new: List<DisplayHost>): DiffUtil.Callback()
-{
-	override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int) = (old[oldItemPosition] == new[newItemPosition])
-	override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int) = (old[oldItemPosition] == new[newItemPosition])
-	override fun getOldListSize() = old.size
-	override fun getNewListSize() = new.size
-}
 
 class DisplayHostRecyclerViewAdapter(
 	val clickCallback: (DisplayHost) -> Unit,
 	val wakeupCallback: (DisplayHost) -> Unit,
 	val editCallback: (DisplayHost) -> Unit,
 	val deleteCallback: (DisplayHost) -> Unit,
+	val addConsoleCallback: () -> Unit,
 	private val isHorizontalCarousel: Boolean = false
-): RecyclerView.Adapter<DisplayHostRecyclerViewAdapter.ViewHolder>()
+): RecyclerView.Adapter<RecyclerView.ViewHolder>()
 {
+	companion object
+	{
+		private const val VIEW_TYPE_HOST = 0
+		private const val VIEW_TYPE_ADD = 1
+	}
+
 	var hosts: List<DisplayHost> = listOf()
 		set(value)
 		{
-			val diff = DiffUtil.calculateDiff(DisplayHostDiffCallback(field, value))
 			field = value
-			diff.dispatchUpdatesTo(this)
+			notifyDataSetChanged()
 		}
 
-	class ViewHolder(val binding: ItemDisplayHostBinding): RecyclerView.ViewHolder(binding.root)
+	class HostViewHolder(val binding: ItemDisplayHostBinding): RecyclerView.ViewHolder(binding.root)
+	class AddViewHolder(val binding: ItemAddConsoleBinding): RecyclerView.ViewHolder(binding.root)
 
-	override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder
+	override fun getItemViewType(position: Int): Int =
+		if(position < hosts.size) VIEW_TYPE_HOST else VIEW_TYPE_ADD
+
+	override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder
 	{
-		val binding = ItemDisplayHostBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-		if(isHorizontalCarousel)
+		val inflater = LayoutInflater.from(parent.context)
+		val density = parent.resources.displayMetrics.density
+		return if(viewType == VIEW_TYPE_HOST)
 		{
-			val density = parent.resources.displayMetrics.density
-			val lp = binding.root.layoutParams ?: ViewGroup.MarginLayoutParams(
-				(272 * density).toInt(),
-				ViewGroup.LayoutParams.WRAP_CONTENT
-			)
-			lp.width = (272 * density).toInt()
-			binding.root.layoutParams = lp
+			val binding = ItemDisplayHostBinding.inflate(inflater, parent, false)
+			if(isHorizontalCarousel)
+			{
+				val lp = binding.root.layoutParams ?: ViewGroup.MarginLayoutParams(
+					(256 * density).toInt(),
+					ViewGroup.LayoutParams.WRAP_CONTENT
+				)
+				lp.width = (256 * density).toInt()
+				binding.root.layoutParams = lp
+			}
+			HostViewHolder(binding)
 		}
-		return ViewHolder(binding)
+		else
+		{
+			val binding = ItemAddConsoleBinding.inflate(inflater, parent, false)
+			if(isHorizontalCarousel)
+			{
+				val lp = binding.root.layoutParams ?: ViewGroup.MarginLayoutParams(
+					(210 * density).toInt(),
+					ViewGroup.LayoutParams.WRAP_CONTENT
+				)
+				lp.width = (210 * density).toInt()
+				binding.root.layoutParams = lp
+			}
+			else
+			{
+				binding.addConsoleCardRoot.minimumHeight = (68 * density).toInt()
+			}
+			AddViewHolder(binding)
+		}
 	}
 
-	override fun getItemCount() = hosts.count()
+	override fun getItemCount() = hosts.size + 1
 
-	override fun onBindViewHolder(holder: ViewHolder, position: Int)
+	override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int)
 	{
-		val context = holder.itemView.context
+		if(holder is AddViewHolder)
+		{
+			holder.binding.root.setOnClickListener { addConsoleCallback() }
+			return
+		}
+
+		val hostHolder = holder as HostViewHolder
+		val context = hostHolder.itemView.context
 		val host = hosts[position]
-		holder.binding.also {
+		hostHolder.binding.also {
 			it.platformLabelTextView.text = if(host.isPS5) "PS5" else "PS4"
 			it.nameTextView.text = host.name
 			it.hostTextView.text = context.getString(R.string.display_host_host, host.host)

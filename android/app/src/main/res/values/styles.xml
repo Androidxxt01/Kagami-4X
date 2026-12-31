@@ -37,7 +37,56 @@
         <item name="materialAlertDialogTheme">@style/AppTheme.AlertDialog</item>
         <item name="alertDialogTheme">@style/AppTheme.AlertDialog.NonMaterial</item>
         <item name="textInputStyle">@style/MageTheme.TextInputStyle</item>
-        <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
+        <item name="preferenceTheme">@style/AppTheme.PreferenceTheme</item>
+    </style>
+
+    <style name="AppTheme.PreferenceTheme" parent="PreferenceThemeOverlay">
+        <item name="preferenceStyle">@style/AppTheme.Preference</item>
+        <item name="preferenceScreenStyle">@style/AppTheme.Preference</item>
+        <item name="switchPreferenceStyle">@style/AppTheme.SwitchPreference</item>
+        <item name="switchPreferenceCompatStyle">@style/AppTheme.SwitchPreferenceCompat</item>
+        <item name="dialogPreferenceStyle">@style/AppTheme.DialogPreference</item>
+        <item name="editTextPreferenceStyle">@style/AppTheme.EditTextPreference</item>
+        <item name="preferenceCategoryStyle">@style/AppTheme.PreferenceCategory</item>
+        <item name="preferenceCategoryTitleTextColor">@color/primary</item>
+        <item name="allowDividerAbove">false</item>
+        <item name="allowDividerBelow">false</item>
+    </style>
+
+    <style name="AppTheme.Preference" parent="Preference.Material">
+        <item name="android:layout">@layout/preference_ps5_item</item>
+        <item name="allowDividerAbove">false</item>
+        <item name="allowDividerBelow">false</item>
+    </style>
+
+    <style name="AppTheme.SwitchPreference" parent="Preference.SwitchPreference.Material">
+        <item name="android:layout">@layout/preference_ps5_item</item>
+        <item name="allowDividerAbove">false</item>
+        <item name="allowDividerBelow">false</item>
+    </style>
+
+    <style name="AppTheme.SwitchPreferenceCompat" parent="Preference.SwitchPreferenceCompat.Material">
+        <item name="android:layout">@layout/preference_ps5_item</item>
+        <item name="allowDividerAbove">false</item>
+        <item name="allowDividerBelow">false</item>
+    </style>
+
+    <style name="AppTheme.DialogPreference" parent="Preference.DialogPreference.Material">
+        <item name="android:layout">@layout/preference_ps5_item</item>
+        <item name="allowDividerAbove">false</item>
+        <item name="allowDividerBelow">false</item>
+    </style>
+
+    <style name="AppTheme.EditTextPreference" parent="Preference.DialogPreference.EditTextPreference.Material">
+        <item name="android:layout">@layout/preference_ps5_item</item>
+        <item name="allowDividerAbove">false</item>
+        <item name="allowDividerBelow">false</item>
+    </style>
+
+    <style name="AppTheme.PreferenceCategory" parent="Preference.Category.Material">
+        <item name="android:layout">@layout/preference_ps5_category</item>
+        <item name="allowDividerAbove">false</item>
+        <item name="allowDividerBelow">false</item>
     </style>
 
     <style name="AppTheme.Toolbar" parent="AppTheme">

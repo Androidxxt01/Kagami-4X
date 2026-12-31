@@ -167,6 +167,16 @@ class SettingsFragment: PreferenceFragmentCompat(), TitleFragment
 		const val ARG_SCREEN_TITLE = "screen_title"
 	}
 
+	override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?)
+	{
+		super.onViewCreated(view, savedInstanceState)
+		setDivider(null)
+		setDividerHeight(0)
+		listView.clipToPadding = false
+		val padV = (8 * resources.displayMetrics.density).toInt()
+		listView.setPadding(0, padV, 0, padV * 3)
+	}
+
 	override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?)
 	{
 		val context = context ?: return

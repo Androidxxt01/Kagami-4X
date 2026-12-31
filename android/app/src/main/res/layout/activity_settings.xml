@@ -1,41 +1,142 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:orientation="vertical"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/ps_background">
 
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/toolbar"
+    <!-- Subtle animated PS5 wave backdrop -->
+    <com.metallic.chiaki.main.PsWaveBackgroundView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/ps_background"
-        app:layout_constraintTop_toTopOf="parent"
-        android:theme="@style/AppTheme.Toolbar">
-        <androidx.appcompat.widget.AppCompatTextView
-            android:id="@+id/titleTextView"
-            android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:alpha="0.55" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:fitsSystemWindows="true">
+
+        <!-- Modern PS5 Settings Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="start|center_vertical"
-            android:text="@string/title_settings"
-            android:textColor="@color/text_primary"
-            android:textStyle="bold"
-            android:textSize="20sp"/>
-    </com.google.android.material.appbar.MaterialToolbar>
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="18dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="10dp">
 
-    <View
-        android:id="@+id/toolbarDivider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/ps_outline_subtle"
-        app:layout_constraintTop_toBottomOf="@id/toolbar" />
+            <ImageButton
+                android:id="@+id/backButton"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_ps5_icon_circle"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_arrow_back"
+                android:focusable="true"
+                app:tint="@color/text_primary" />
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:id="@+id/settingsFragment"
-        app:layout_constraintTop_toBottomOf="@id/toolbarDivider"
-        app:layout_constraintBottom_toBottomOf="parent" />
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="14dp"
+                android:orientation="vertical">
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+                <TextView
+                    android:id="@+id/titleTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/title_settings"
+                    android:textColor="@color/text_primary"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/subtitleTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/title_main"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/settingsClockText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-light"
+                android:letterSpacing="0.03"
+                android:textColor="@color/text_primary"
+                android:textSize="17sp"
+                tools:text="21:05" />
+        </LinearLayout>
+
+        <!-- Portrait Horizontal Category Pills Bar (visible in portrait) -->
+        <HorizontalScrollView
+            android:id="@+id/portraitTabsScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none"
+            android:clipToPadding="false"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="8dp">
+
+            <LinearLayout
+                android:id="@+id/portraitTabsContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/ps_outline_subtle" />
+
+        <!-- Split-Pane Body: Left Category Rail (landscape) + Content Pane -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+
+            <!-- Landscape Left Sidebar Rail (visible in landscape) -->
+            <ScrollView
+                android:id="@+id/landscapeRailScroll"
+                android:layout_width="236dp"
+                android:layout_height="match_parent"
+                android:background="#800A0E18"
+                android:visibility="gone"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/landscapeRailContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp" />
+            </ScrollView>
+
+            <View
+                android:id="@+id/landscapeRailDivider"
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:background="@color/ps_outline_subtle"
+                android:visibility="gone" />
+
+            <!-- Preferences / Sub-Fragment Container -->
+            <FrameLayout
+                android:id="@+id/settingsFragment"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+    </LinearLayout>
+</FrameLayout>
